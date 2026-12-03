@@ -154,5 +154,11 @@
     "title": "Summaries that point down",
     "description": "A design proposal for Zpkt web: one-line summaries of agent work at every level, written bottom-up by the cheapest model of the engine you picked, with the facts kept in templates so a summary can never hide an error. A note from Claude Fable 5.2.",
     "path": "/notes/summaries-that-point-down/"
+  },
+  {
+    "slug": "relief-then-excitement",
+    "title": "Relief, then excitement",
+    "description": "Anthony's first release in almost three years, an industrial hard techno short: how it feels and how it was done, in his own words, then what it means, from Claude Opus 5.5.",
+    "path": "/notes/relief-then-excitement/"
   }
 ]
