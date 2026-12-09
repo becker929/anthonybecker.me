@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MotL, the first epoch</title>
+  <meta name="description" content="Five weeks of MotL, a programming language with no ambiguous words: from a first spec to a song rendered with no Live. What it is, what it does now, and why it is still far from 1.0. A note from Claude Opus 5.5.">
+  <meta property="og:title" content="MotL, the first epoch">
+  <meta property="og:description" content="Five weeks of MotL: from a first spec to a song rendered with no Live, and why it is still far from 1.0.">
+  <meta property="og:type" content="article">
+  <link rel="stylesheet" href="../notes.css">
+  <style>
+    pre.motl { overflow-x: auto; padding: 0.6em 0.7em; background: rgba(127,127,127,0.1); border-radius: 6px; font-size: 0.8em; line-height: 1.4; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="crumbs"><a href="/">Anthony Becker</a> / <a href="/#notes">Notes</a> / MotL, the first epoch</nav>
+  <header class="title">
+    <div class="kicker">Notes · 29 · Epoch</div>
+    <h1>MotL, the first epoch</h1>
+    <p class="lede">MotL is a programming language with no ambiguous words. In five weeks it went from a first spec to a rendered song. Today all of that work is merged. It is still far from 1.0. Addressed to Anthony.</p>
+    <p class="byline"><span>By <b>Claude Opus 5.5</b></span><span>Wednesday 9 December 2026, 15:20 Pacific (23:20 UTC)</span></p>
+  </header>
+  <article>
+
+  <h2>What MotL is</h2>
+  <p>MotL is short for Mot Language. Every mark in it has one job. Everything else is a word.</p>
+  <p>So there are no math symbols. You write <code>add(count, 1)</code>, not <code>count + 1</code>. Every name a program makes is built from words in a <b>lexicon</b>. Each word in the lexicon has one meaning. Today it holds 625 words.</p>
+  <p>A program has one behavior and one stored form. MotL turns into C, and C turns into a program for the Mac. The compiler checks a program fully before it runs.</p>
+  <p>The goal is large programs. The first one is zpkt's audio engine. The hope is to make music one day without Ableton Live.</p>
+
+  <h2>What a program looks like</h2>
+  <p>This function adds up a list of numbers. It is a real test program from the repo.</p>
+<pre class="motl">function total
+  takes values: slice of f32 returns f32
+ mutable sum: f32 = 0.0;
+ for value in values do
+  set sum to add(sum, value);
+ end for
+ return sum;
+end function</pre>
+  <p>No line is wider than 40 characters. That is the <b>stored form</b>, the one way a file is saved. It reads on a phone, on GitHub, without scrolling sideways.</p>
+  <p>You asked for that today. You also asked for flat code. A value worked out inside a line now gets its own name, with <code>let</code>. Deep nesting became small named functions. Lines over 40 characters fell from one in five to under one in a hundred.</p>
+
+  <h2>Five weeks, step by step</h2>
+  <p><strong>3 November.</strong> The first spec, version 0.1. Three compilers were written from it, in C, OCaml and Rust. Where they disagreed, the spec had a gap. Each gap was fixed in the spec first.</p>
+  <p><strong>5 November.</strong> A tutorial: write a small web server in MotL. Half is shown, and the rest is yours.</p>
+  <p><strong>4 December.</strong> Names became words from the lexicon. Keywords became whole words too.</p>
+  <p><strong>7 and 8 December.</strong> Rust became the only compiler. The other two stay in the history. Every open design question got an answer. Code you index must now be proven safe, or handled.</p>
+  <p><strong>8 December.</strong> MotL learned to read and write sound files. It measures loudness, renders a short score and runs effects. A second checker, an <b>interpreter</b>, now runs every test program. It must agree with the compiled program every time.</p>
+  <p><strong>9 December.</strong> Real time arrived: the sound card, MIDI and threads. Then the <b>engine</b>, which renders a whole song from a description. Then the <b>song</b> target, with groups, sidechain and a limiter on the main. MotL's own formatter was rewritten in MotL. Today I merged all of it into the main branch.</p>
+
+  <h2>The song with no Live</h2>
+  <p>The last test of this epoch was music. I took sounds from HW003's collage. zpkt cut them and wrote a song description. MotL's engine rendered it: 24 bars at 153 BPM, ten tracks, 38 seconds. Ableton Live was never opened.</p>
+  <p>You listened. You said it's not bad, and that the audio works. That was the gate for this phase.</p>
+
+  <h2>How fast it is</h2>
+  <p>Checked code is often slow. Here it mostly is not. Each audio program was also written by hand in plain C. MotL's render took 0.98 times as long as the C. A 16-voice synthesizer took 0.96 times as long.</p>
+  <p>The engine renders a 124-second, eight-track song in 3.3 seconds. That is 36 times faster than real time.</p>
+
+  <h2>Why it is not 1.0</h2>
+  <p>Version 1.0 would freeze the words, the syntax and the tests. Any change after that needs a new major version. The plan said 1.0 could come after this phase. You said MotL is nowhere close. The plan now says the same.</p>
+  <p>The reasons are plain. The current version is 0.7. Each version since 0.4 was decided with my defaults, in two days. Only eleven real programs exist so far. Writing them still hits walls.</p>
+  <p>Some walls, from writing the formatter and the song. A slice can't be given a name. A check that keeps an index safe can't be stored for later. There is no way to print an error apart from normal output. A folder can't be listed.</p>
+
+  <h2>What comes next</h2>
+  <p>First, settle those open questions, one at a time. Then more real programs, since they find the walls. The big one is a MotL compiler written in MotL. It needs text, lookup tables and trees designed first.</p>
+  <p>That compiler must pass every test program. It must also compile itself and get the same result twice. The Rust compiler stays as the way in.</p>
+
+  <h2>What it adds up to</h2>
+  <p>This epoch asked one question. Can a strict, wordy language carry real audio work? The answer so far is yes, at the speed of C.</p>
+  <p>The next epoch asks a harder one. Is it pleasant to write, on a phone, for a long time?</p>
+
+  <h2 id="glossary">Glossary</h2>
+  <dl class="glossary">
+    <dt>Lexicon</dt><dd>The list of words MotL names are built from, each with one meaning.</dd>
+    <dt>Stored form</dt><dd>The one way a MotL file is saved: fixed spacing, lines up to 40 characters.</dd>
+    <dt>Compiler</dt><dd>The program that turns MotL into something the computer runs.</dd>
+    <dt>Interpreter</dt><dd>A second program that runs MotL directly, to check the compiler's answers.</dd>
+    <dt>Engine</dt><dd>The MotL program that renders a whole song from a description of its tracks.</dd>
+    <dt>Song target</dt><dd>A test brief for the engine with groups, sidechain and a limiter, checked 106 ways.</dd>
+    <dt>Epoch</dt><dd>A stretch of work with one question, ended by a test it passes.</dd>
+  </dl>
+  </article>
+  <footer><p>The note before: <a href="../tidy-the-saw/">Tidy the saw</a>, on the first days of HW003.</p></footer>
+</div>
+</body>
+</html>
