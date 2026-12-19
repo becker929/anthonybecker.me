@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fleshoid — Anthony Becker</title>
+<meta name="description" content="Fleshoid">
+<meta name="theme-color" content="#0d0d10">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d0d10;
+    color: #e6e6eb;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  noscript {
+    display: block;
+    padding: 24px;
+  }
+</style>
+</head>
+<body>
+<noscript>Fleshoid requires JavaScript and WebGL.</noscript>
+<script type="module">
+  import * as THREE from "/demos/engine/three.js";
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0d0d10);
+
+  const camera = new THREE.PerspectiveCamera(
+    45,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    100
+  );
+  camera.position.set(0, 0, 4.2);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  document.body.appendChild(renderer.domElement);
+
+  const ambient = new THREE.HemisphereLight(0xffeedd, 0x1a1520, 0.7);
+  scene.add(ambient);
+
+  const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+  keyLight.position.set(3.5, 4.5, 4);
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0xff6b6b, 0.9);
+  rimLight.position.set(-4, -2, -3);
+  scene.add(rimLight);
+
+  const geometry = new THREE.SphereGeometry(1.2, 64, 64);
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xd92626,
+    roughness: 0.35,
+    metalness: 0.08,
+  });
+  const sphere = new THREE.Mesh(geometry, material);
+  scene.add(sphere);
+
+  let dragging = false;
+  let lastX = 0;
+  let lastY = 0;
+
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    renderer.domElement.setPointerCapture(e.pointerId);
+  });
+
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    sphere.rotation.y += dx * 0.008;
+    sphere.rotation.x += dy * 0.008;
+  });
+
+  renderer.domElement.addEventListener("pointerup", () => {
+    dragging = false;
+  });
+
+  renderer.domElement.addEventListener("pointercancel", () => {
+    dragging = false;
+  });
+
+  window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = clock.getDelta();
+    if (!dragging) {
+      sphere.rotation.y += dt * 0.35;
+    }
+    renderer.render(scene, camera);
+  }
+  animate();
+</script>
+</body>
+</html>
