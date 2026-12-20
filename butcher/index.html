@@ -615,6 +615,63 @@
     .st-tab { font-size: 9.5px; padding: 6px 2px; }
   }
   noscript { display: block; padding: 24px; }
+
+  /* Tutorial coach: one short line above the dock, plus a pulsing outline on the control to press */
+  .coach {
+    position: fixed;
+    left: 50%;
+    bottom: 150px;
+    transform: translateX(-50%);
+    width: min(92vw, 520px);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #fde047;
+    color: #111318;
+    border: 2.5px solid #0b0d11;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+    font-weight: 800;
+    font-size: 14px;
+    line-height: 1.25;
+    z-index: 30;
+    transition: opacity 0.2s ease;
+  }
+  .coach.hidden { opacity: 0; pointer-events: none; }
+  .coach-step {
+    flex: none;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: #111318;
+    color: #fde047;
+    font-variant-numeric: tabular-nums;
+  }
+  .coach-text { flex: 1; }
+  .coach-text.pop { animation: coachPop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
+  @keyframes coachPop { from { transform: scale(0.94); } to { transform: scale(1); } }
+  .coach-skip {
+    flex: none;
+    border: 0;
+    background: transparent;
+    color: #111318;
+    font: inherit;
+    font-size: 11px;
+    text-decoration: underline;
+    padding: 6px 2px;
+    cursor: pointer;
+  }
+  .coach-target {
+    outline: 3px solid #fde047;
+    outline-offset: 2px;
+    animation: coachTarget 0.7s ease-in-out infinite alternate;
+  }
+  @keyframes coachTarget {
+    from { transform: scale(1); }
+    to   { transform: scale(1.05); }
+  }
 </style>
 </head>
 <body>
@@ -692,10 +749,20 @@
       <div class="tip-box"><b>☣ Germs = Toss!</b>If a green germ hits a dish, toss it immediately.</div>
       <div class="tip-box"><b>💵 25s Day Rush</b>Make as much cash as you can before closing!</div>
     </div>
+    <button class="btn amber" id="btnTutorial" style="width:100%;min-height:50px;font-size:14px;margin-bottom:8px;" type="button">
+      ▶ LEARN TO PLAY (1 MIN)
+    </button>
     <button class="btn red" id="btnStartDay" style="width:100%;min-height:54px;font-size:15px;" type="button">
       ▶ START DAY 1 (25s)
     </button>
   </div>
+</div>
+
+<!-- TUTORIAL COACH -->
+<div class="coach hidden" id="coach" aria-live="polite">
+  <span class="coach-step" id="coachStep">1/7</span>
+  <span class="coach-text" id="coachText"></span>
+  <button class="coach-skip" id="coachSkip" type="button">Skip</button>
 </div>
 
 <!-- END-OF-DAY SUMMARY OVERLAY -->
@@ -1167,11 +1234,11 @@
 
   // Selection Ring Indicator (Highlights active Dish or Skillet!)
   const selectRing = new THREE.Mesh(
-    new THREE.RingGeometry(0.76, 0.88, 32),
-    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88 })
+    new THREE.RingGeometry(0.82, 1.0, 48),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88, toneMapped: false })
   );
   selectRing.rotation.x = -Math.PI / 2;
-  selectRing.position.set(DISH_POSITIONS[0].x, 0.015, DISH_POSITIONS[0].z);
+  selectRing.position.set(DISH_POSITIONS[0].x, 0.02, DISH_POSITIONS[0].z);
   scene.add(selectRing);
 
   // Camera Rig (Portrait mobile smoothly glides between 3-Dish Cluster & Skillet!)
@@ -1182,22 +1249,21 @@
   let shakeAmp = 0;
   let fovPunch = 0;
 
+  // The camera glides to centre whichever station has focus. It sits on a fixed viewing angle and
+  // backs off far enough to fit `halfWidth` of the counter across the screen: tight on a phone
+  // (the focused station plus a sliver of its neighbours), wider in landscape.
+  const FOCUS_DIR = new THREE.Vector3(0, 0.76, 0.65).normalize();
+  let baseFov = 38;
   function updateCameraTargets(selectedStation) {
-    const portrait = window.innerWidth / window.innerHeight < 1.05;
-    if (portrait) {
-      if (selectedStation === 3) {
-        desiredCamPos.set(POS_SEAR.x + 0.25, 3.15, 3.55);
-        desiredCamTarget.set(POS_SEAR.x + 0.15, 0.16, 0.12);
-      } else {
-        const dp = DISH_POSITIONS[selectedStation];
-        desiredCamPos.set(-1.88 + (dp.x + 1.88) * 0.35, 3.65, 3.85);
-        desiredCamTarget.set(-1.88 + (dp.x + 1.88) * 0.25, 0.14, 0.05);
-      }
-    } else {
-      const biasX = selectedStation === 3 ? 0.55 : -0.35;
-      desiredCamPos.set(biasX, 3.85, 5.05);
-      desiredCamTarget.set(biasX * 0.55, 0.15, 0.08);
-    }
+    const aspect = window.innerWidth / window.innerHeight;
+    const portrait = aspect < 1.05;
+    baseFov = portrait ? 46 : 38;
+    const p = selectedStation === 3 ? POS_SEAR : DISH_POSITIONS[selectedStation];
+    const halfWidth = portrait ? (selectedStation === 3 ? 1.3 : 1.15) : 3.3;
+    const tanHalfH = Math.tan(THREE.MathUtils.degToRad(baseFov / 2)) * aspect;
+    const dist = THREE.MathUtils.clamp(halfWidth / tanHalfH, 3.4, 9.0);
+    desiredCamTarget.set(p.x, 0.16, p.z);
+    desiredCamPos.copy(desiredCamTarget).addScaledVector(FOCUS_DIR, dist);
   }
 
   // ---------------------------------------------------------------------------
@@ -1582,6 +1648,185 @@
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Station labels: a name tag floating behind each station. The focused one is a big
+  // yellow tag with a pointer; others are small and take their status colour
+  // (green = grown, lime = germ, red = overgrown), so a neighbour in trouble shows on screen.
+  // ---------------------------------------------------------------------------
+  const ringTarget = new THREE.Vector3(DISH_POSITIONS[0].x, 0.02, DISH_POSITIONS[0].z);
+  let ringScaleTarget = 1.0;
+  const LABEL_STYLES = {
+    idle:  { bg: "rgba(17,19,24,0.82)", fg: "#cbd5e1", border: "#475569" },
+    focus: { bg: "#fde047", fg: "#111318", border: "#111318" },
+    ready: { bg: "#22c55e", fg: "#052e16", border: "#052e16" },
+    germ:  { bg: "#a3e635", fg: "#1a2e05", border: "#1a2e05" },
+    over:  { bg: "#ef4444", fg: "#ffffff", border: "#450a0a" },
+  };
+  const labelTexCache = new Map();
+  function labelTexture(text, style, pointer) {
+    const key = `${text}|${style}|${pointer}`;
+    if (labelTexCache.has(key)) return labelTexCache.get(key);
+    const st = LABEL_STYLES[style];
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 128;
+    const x = c.getContext("2d");
+    const r = 22, w = 236, h = 76, ox = 10, oy = 6;
+    x.beginPath();
+    x.roundRect(ox, oy, w, h, r);
+    if (pointer) { x.moveTo(128 - 18, oy + h); x.lineTo(128, oy + h + 30); x.lineTo(128 + 18, oy + h); }
+    x.fillStyle = st.bg;
+    x.fill();
+    x.lineWidth = 6;
+    x.strokeStyle = st.border;
+    x.stroke();
+    x.fillStyle = st.fg;
+    x.font = "900 40px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText(text, 128, oy + h / 2 + 2);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    labelTexCache.set(key, tex);
+    return tex;
+  }
+  const stationLabels = [0, 1, 2, 3].map((i) => {
+    const mat = new THREE.SpriteMaterial({ map: labelTexture(i < 3 ? `DISH ${i + 1}` : "SKILLET", "idle", false), depthTest: false, transparent: true, toneMapped: false });
+    const sp = new THREE.Sprite(mat);
+    sp.renderOrder = 20;
+    const p = i < 3 ? DISH_POSITIONS[i] : POS_SEAR;
+    const base = new THREE.Vector3(p.x, 0.86, p.z - 0.42);
+    sp.position.copy(base);
+    scene.add(sp);
+    return { sprite: sp, base, key: "", text: i < 3 ? `DISH ${i + 1}` : "SKILLET", scale: 0.5 };
+  });
+  function stationStatus(i) {
+    if (i === 3) return game.skillet.active ? (game.skillet.sear > 100 ? "over" : "idle") : "idle";
+    const d = dishes[i];
+    if (d.state === "contaminated") return "germ";
+    if (d.state === "growing" && !d.seedPending && d.growth > 112) return "over";
+    if (d.state === "growing" && !d.seedPending && d.growth >= 76) return "ready";
+    return "idle";
+  }
+  function updateStationLabels(elapsed) {
+    for (let i = 0; i < 4; i++) {
+      const L = stationLabels[i];
+      const focused = game.selectedStation === i;
+      const status = stationStatus(i);
+      // Trouble beats focus colour: a germ on the focused dish still shows lime.
+      const style = status !== "idle" ? status : focused ? "focus" : "idle";
+      const key = `${style}|${focused}`;
+      if (L.key !== key) {
+        L.key = key;
+        L.sprite.material.map = labelTexture(L.text, style, focused);
+        L.sprite.material.needsUpdate = true;
+      }
+      const target = focused ? 0.78 : 0.5;
+      L.scale = THREE.MathUtils.lerp(L.scale, target, 0.2);
+      L.sprite.scale.set(L.scale, L.scale * 0.5, 1);
+      const bob = focused ? Math.sin(elapsed * 4.2) * 0.05 + 0.08 : status === "germ" ? Math.abs(Math.sin(elapsed * 9)) * 0.06 : 0;
+      L.sprite.position.set(L.base.x, L.base.y + bob, L.base.z);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Seeding pipette: drops in from above, squeezes one bead of culture into the broth,
+  // and lifts away. The meat starts growing when the bead lands.
+  // ---------------------------------------------------------------------------
+  const PIP_TOP_Y = 2.6, PIP_TIP_Y = 0.42, BROTH_TOP_Y = 0.30;
+  const pipetteGlassMat = new THREE.MeshStandardMaterial({ color: 0xe0f2fe, roughness: 0.06, transparent: true, opacity: 0.42, depthWrite: false });
+  const pipetteLiquidMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0x4c0519, roughness: 0.3 });
+  const pipette = new THREE.Group();
+  {
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.52, 14, 1, true), pipetteGlassMat);
+    tube.position.y = 0.38;
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.009, 0.12, 14, 1, true), pipetteGlassMat);
+    tip.position.y = 0.06;
+    const collarP = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.05, 14), new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.7 }));
+    collarP.position.y = 0.66;
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 18, 12), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.55 }));
+    bulb.position.y = 0.78;
+    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.027, 0.027, 1, 10), pipetteLiquidMat);
+    pipette.add(tube, tip, collarP, bulb, liquid);
+    pipette.userData = { bulb, liquid };
+  }
+  pipette.visible = false;
+  pipette.rotation.z = -0.14;
+  scene.add(pipette);
+  const seedBead = new THREE.Mesh(new THREE.SphereGeometry(0.034, 12, 8), pipetteLiquidMat);
+  seedBead.visible = false;
+  scene.add(seedBead);
+  const pip = { active: false, t: 0, dish: 0, dropped: false, beadY: 0, beadVy: 0, beadLive: false };
+
+  function startPipette(idx, sp) {
+    if (pip.active) finishPipette();
+    const c = SPECIES[sp].linCol;
+    pipetteLiquidMat.color.setRGB(c.r * 2.2 + 0.25, c.g * 2.2 + 0.02, c.b * 2.2 + 0.04, THREE.SRGBColorSpace);
+    Object.assign(pip, { active: true, t: 0, dish: idx, dropped: false, beadLive: false });
+    pipette.visible = true;
+  }
+  function finishPipette() {
+    if (pip.active && !pip.beadLanded) landSeed(pip.dish);
+    pip.active = false;
+    pip.beadLive = false;
+    pipette.visible = false;
+    seedBead.visible = false;
+  }
+  function landSeed(idx) {
+    const d = dishes[idx];
+    pip.beadLanded = true;
+    if (d.state !== "growing" || !d.seedPending) return;
+    d.seedPending = false;
+    d.patty.visible = true;
+    d.squashY = 1.28;
+    sfxSeed();
+    spawnBurst(d.pos, 8, 0xfb7185, 0x9f1239, 1.7, 1.9);
+  }
+  function updatePipette(dt) {
+    if (!pip.active) return;
+    pip.t += dt;
+    const t = pip.t;
+    const dp = DISH_POSITIONS[pip.dish];
+    const { bulb, liquid } = pipette.userData;
+    let y = PIP_TIP_Y, fill = 0.26, squeeze = 0;
+    if (t < 0.36) {
+      const u = t / 0.36;
+      y = PIP_TOP_Y + (PIP_TIP_Y - PIP_TOP_Y) * (1 - Math.pow(1 - u, 3));
+    } else if (t < 0.62) {
+      const u = (t - 0.36) / 0.26;
+      squeeze = Math.sin(u * Math.PI);
+      fill = 0.26 * (1 - Math.min(1, u * 1.6));
+      if (!pip.dropped && u > 0.45) {
+        pip.dropped = true;
+        pip.beadLanded = false;
+        pip.beadLive = true;
+        pip.beadY = PIP_TIP_Y - 0.02;
+        pip.beadVy = -0.6;
+      }
+    } else {
+      const u = Math.min(1, (t - 0.62) / 0.42);
+      fill = 0;
+      y = PIP_TIP_Y + (PIP_TOP_Y - PIP_TIP_Y) * u * u;
+      if (u >= 1 && !pip.beadLive) { pip.active = false; pipette.visible = false; }
+    }
+    pipette.position.set(dp.x + 0.05, y, dp.z + 0.1);
+    bulb.scale.set(1 - 0.32 * squeeze, 1.3 + 0.22 * squeeze, 1 - 0.32 * squeeze);
+    liquid.visible = fill > 0.005;
+    liquid.scale.y = Math.max(0.001, fill);
+    liquid.position.y = 0.1 + fill / 2;
+    if (pip.beadLive) {
+      pip.beadVy -= 9.0 * dt;
+      pip.beadY += pip.beadVy * dt;
+      seedBead.visible = true;
+      // the tip is tilted; the bead starts where the tip actually is
+      seedBead.position.set(dp.x + 0.05, pip.beadY, dp.z + 0.1);
+      if (pip.beadY <= BROTH_TOP_Y) {
+        pip.beadLive = false;
+        seedBead.visible = false;
+        landSeed(pip.dish);
+      }
+    }
+  }
+
   // Falling Fat Droplets Pool (moves to whichever dish is receiving fat!)
   const fatDrops = [];
   const dropGeo = new THREE.OctahedronGeometry(0.05, 0);
@@ -1879,8 +2124,8 @@
     game.holdingFat = false;
     tabBtns.forEach((b, i) => b.classList.toggle("active", i === idx));
     const p = idx < 3 ? DISH_POSITIONS[idx] : POS_SEAR;
-    selectRing.position.set(p.x, 0.015, p.z);
-    selectRing.scale.setScalar(idx < 3 ? 1.0 : 1.24);
+    ringTarget.set(p.x, 0.02, p.z);
+    ringScaleTarget = idx < 3 ? 1.0 : 1.12;
     updateCameraTargets(idx);
     renderActionArea();
   }
@@ -1971,17 +2216,18 @@
     if (!game.running) return;
     ensureAudio();
     const d = dishes[idx];
-    sfxSeed();
+    if (d.state !== "empty") return;
     d.state = "growing";
     d.species = sp;
     d.growth = 10;
     d.fat = 2;
-    d.squashY = 1.28;
+    d.squashY = 1.0;
     d.germCooldown = 6.5 + Math.random() * 7.5;
-    d.patty.visible = true;
+    d.seedPending = true; // the patty appears when the pipette's bead lands
+    d.patty.visible = false;
     d.germ.visible = false;
     d.meatUniforms.uSpeciesCol.value.copy(SPECIES[sp].linCol);
-    spawnBurst(d.pos, 8, 0xfb7185, 0x9f1239, 1.7, 1.9);
+    startPipette(idx, sp);
     renderActionArea();
   }
 
@@ -2159,7 +2405,9 @@
       d.patty.visible = false;
       d.germ.visible = false;
       d.ledMat.opacity = 0;
+      d.seedPending = false;
     }
+    finishPipette();
     game.skillet.active = false;
     game.skillet.plated = false;
     activePattyGroup.visible = false;
@@ -2168,6 +2416,8 @@
 
   function startDay(dayNum) {
     ensureAudio();
+    if (tut.active) endTutorial();
+    el("startModal").classList.add("hidden");
     game.day = dayNum;
     game.dayTime = DAY_LENGTH;
     game.dayMoney = 0;
@@ -2198,6 +2448,157 @@
     el("btnNextDay").textContent = `▶ START DAY ${game.day + 1} (${DAY_LENGTH}s)`;
     el("endModal").classList.remove("hidden");
   }
+
+  // ---------------------------------------------------------------------------
+  // Tutorial: one practice order, played for real, with the clock stopped. Each step
+  // says one thing and outlines the control to press; if that control isn't on screen
+  // (wrong station focused), it outlines the station tab instead.
+  // ---------------------------------------------------------------------------
+  const TUT_KEY = "butcher.tutorialDone";
+  const tut = { active: false, step: 0, dish: 0, timer: 0, target: null, shownStep: -1 };
+  const TUT_STEPS = [
+    { text: "The ticket wants Beef. Tap SEED BEEF." },
+    { text: "Hold ADD FAT for a moment. Med Fat = a little marbling." },
+    { text: "Now wait. The ring glows green when the meat is grown." },
+    { text: "Grown! Tap TO SKILLET." },
+    { text: "Tap SMASH to press it flat." },
+    { text: "Let it brown. Hard Sear = a dark crust. Then tap SERVE." },
+    { text: "A germ landed in Dish 2! Toss that dish." },
+  ];
+  function tutorialDone() { try { return localStorage.getItem(TUT_KEY) === "1"; } catch { return false; } }
+  function styleStartButtons() {
+    // First visit: learning is the big red button. After that, the day is.
+    const learnFirst = !tutorialDone();
+    el("btnTutorial").className = learnFirst ? "btn red" : "btn muted-btn";
+    el("btnStartDay").className = learnFirst ? "btn muted-btn" : "btn red";
+  }
+  styleStartButtons();
+
+  function startTutorial() {
+    ensureAudio();
+    Object.assign(tut, { active: true, step: 0, dish: 0, timer: 0, shownStep: -1 });
+    game.day = 1;
+    game.dayTime = DAY_LENGTH;
+    game.dayMoney = 0;
+    game.dayServed = 0;
+    game.running = true;
+    resetKitchen();
+    el("hudDay").textContent = "PRACTICE";
+    el("statDayMoney").textContent = "$0";
+    el("startModal").classList.add("hidden");
+    el("endModal").classList.add("hidden");
+    loadOrder(0);
+    selectStation(0);
+    placeCoach();
+    el("coach").classList.remove("hidden");
+  }
+  function endTutorial() {
+    tut.active = false;
+    setCoachTarget(null);
+    el("coach").classList.add("hidden");
+    try { localStorage.setItem(TUT_KEY, "1"); } catch {}
+    game.running = false;
+    game.totalMoney = 0;
+    game.dayMoney = 0;
+    resetKitchen();
+    loadOrder(0);
+    selectStation(0);
+    el("hudDay").textContent = "DAY 1";
+    el("statDayMoney").textContent = "$0";
+    game.dayTime = DAY_LENGTH;
+    styleStartButtons();
+    el("startModal").classList.remove("hidden");
+  }
+  function placeCoach() {
+    const dock = document.querySelector(".dock");
+    el("coach").style.bottom = `${dock.getBoundingClientRect().height + 18}px`;
+  }
+  window.addEventListener("resize", placeCoach);
+  function setCoachTarget(node) {
+    if (tut.target === node) return;
+    if (tut.target) tut.target.classList.remove("coach-target");
+    tut.target = node;
+    if (node) node.classList.add("coach-target");
+  }
+  // The control for this step if its station is focused, else the station's tab.
+  function targetAt(station, selector) {
+    if (game.selectedStation !== station) return tabBtns[station];
+    return selector ? actionArea.querySelector(selector) : null;
+  }
+  function updateTutorial(dt) {
+    const d = dishes[tut.dish];
+    let target = null;
+    switch (tut.step) {
+      case 0: {
+        const seeded = dishes.findIndex((x) => x.state !== "empty");
+        if (seeded >= 0) { tut.dish = seeded; tut.step = 1; break; }
+        target = actionArea.querySelector('[data-seed="beef"]') || tabBtns[0];
+        break;
+      }
+      case 1:
+        if (d.state === "empty") { tut.step = 0; break; }
+        if (d.fat >= 18 && !game.holdingFat) { tut.step = 2; break; }
+        target = targetAt(tut.dish, "#btnFat");
+        break;
+      case 2:
+        if (d.state === "empty") { tut.step = 0; break; }
+        if (d.growth >= 78) { tut.step = 3; break; }
+        target = game.selectedStation === tut.dish ? null : tabBtns[tut.dish];
+        break;
+      case 3:
+        if (game.skillet.active) { tut.step = 4; break; }
+        if (d.state === "empty") { tut.step = 0; break; }
+        target = targetAt(tut.dish, "#btnToSkillet");
+        break;
+      case 4:
+        if (game.skillet.smashed) { tut.step = 5; break; }
+        if (!game.skillet.active) { tut.step = 0; break; }
+        target = targetAt(3, "#btnSmash");
+        break;
+      case 5:
+        if (game.dayServed > 0) { tut.step = 6; tut.timer = 1.5; break; }
+        if (!game.skillet.active) { tut.step = 0; break; }
+        target = game.skillet.sear >= 60 ? targetAt(3, "#btnServe") : null;
+        break;
+      case 6: {
+        const g = dishes[1];
+        if (tut.timer > 0) {
+          // Let the serve stamp play, then drop a germ into Dish 2.
+          tut.timer -= dt;
+          if (tut.timer <= 0) {
+            g.state = "contaminated";
+            g.seedPending = false;
+            g.species = "beef";
+            g.growth = 46;
+            g.fat = 8;
+            g.patty.visible = true;
+            g.meatUniforms.uSpeciesCol.value.copy(SPECIES.beef.linCol);
+            sfxGermAlert();
+            shakeAmp = 0.07;
+            spawnBurst(g.pos, 10, 0xa3e635, 0x4d7c0f, 2.0, 1.8);
+            if (game.selectedStation === 1) renderActionArea();
+          }
+          return; // the coach stays on step 5's text until the germ lands
+        }
+        if (g.state !== "contaminated") { endTutorial(); return; }
+        target = targetAt(1, "#btnTossGerm");
+        break;
+      }
+    }
+    if (!tut.active) return;
+    setCoachTarget(target);
+    if (tut.shownStep !== tut.step) {
+      tut.shownStep = tut.step;
+      el("coachStep").textContent = `${tut.step + 1}/${TUT_STEPS.length}`;
+      const t = el("coachText");
+      t.textContent = TUT_STEPS[tut.step].text;
+      t.classList.remove("pop");
+      void t.offsetWidth;
+      t.classList.add("pop");
+    }
+  }
+  el("btnTutorial").addEventListener("click", startTutorial);
+  el("coachSkip").addEventListener("click", endTutorial);
 
   el("btnStartDay").addEventListener("click", () => startDay(1));
   el("btnNextDay").addEventListener("click", () => startDay(game.day + 1));
@@ -2283,12 +2684,12 @@
 
   function updateVisuals(dt, elapsed) {
     // Smooth camera + FOV punch + shake
-    const camDamp = 1 - Math.exp(-8.0 * dt);
+    const camDamp = 1 - Math.exp(-5.0 * dt);
     camPos.lerp(desiredCamPos, camDamp);
     camTarget.lerp(desiredCamTarget, camDamp);
     shakeAmp = Math.max(0, shakeAmp - dt * 0.55);
     fovPunch = THREE.MathUtils.lerp(fovPunch, 0, 1 - Math.exp(-10 * dt));
-    const targetFov = 38 - fovPunch;
+    const targetFov = baseFov - fovPunch;
     if (Math.abs(camera.fov - targetFov) > 0.02) {
       camera.fov = targetFov;
       camera.updateProjectionMatrix();
@@ -2301,7 +2702,13 @@
     camera.lookAt(camTarget);
 
     // Pulse selection ring
+    // The ring slides to the focused station rather than jumping, so the eye follows it.
+    selectRing.position.lerp(ringTarget, 1 - Math.exp(-14 * dt));
+    const ringS = THREE.MathUtils.lerp(selectRing.scale.x, ringScaleTarget, 1 - Math.exp(-14 * dt));
+    selectRing.scale.setScalar(ringS * (1 + Math.sin(elapsed * 6.5) * 0.025));
     selectRing.material.opacity = 0.65 + Math.sin(elapsed * 6.5) * 0.25;
+    updateStationLabels(elapsed);
+    updatePipette(dt);
 
     // Update all 3 parallel bioreactor dishes
     for (const d of dishes) {
@@ -2519,18 +2926,20 @@
     elapsed += dt;
 
     if (game.running) {
-      game.dayTime = Math.max(0, game.dayTime - dt);
+      if (!tut.active) game.dayTime = Math.max(0, game.dayTime - dt);
       if (game.dayTime <= 0) {
         endDay();
       } else {
         // Parallel growth across ALL 3 bioreactor dishes (slower pace to reward parallelism!)
         for (const d of dishes) {
-          if (d.state !== "growing") continue;
+          if (d.state !== "growing" || d.seedPending) continue;
           const rate = SPECIES[d.species].rate;
-          d.growth = Math.min(130, d.growth + dt * 5.2 * rate);
+          // Practice grows meat three times as fast so the lesson doesn't stall.
+          // Practice also stops at a perfect size, so a slow first-timer can't overgrow it.
+          d.growth = Math.min(tut.active ? 96 : 130, d.growth + dt * 5.2 * rate * (tut.active ? 3 : 1));
 
           // Germ contamination roll -> immediately contaminates dish & requires tossing!
-          if (d.growth > 24 && d.growth < 105) {
+          if (!tut.active && d.growth > 24 && d.growth < 105) {
             d.germCooldown -= dt;
             if (d.germCooldown <= 0) {
               d.germCooldown = 7.5 + Math.random() * 6.5;
@@ -2549,7 +2958,7 @@
         // Hold ADD FAT on currently selected clean growing dish
         if (game.holdingFat && game.selectedStation < 3) {
           const d = dishes[game.selectedStation];
-          if (d.state === "growing") {
+          if (d.state === "growing" && !d.seedPending) {
             d.fat = Math.min(68, d.fat + dt * 32);
             game.fatSfxTimer -= dt;
             if (game.fatSfxTimer <= 0) {
@@ -2568,6 +2977,7 @@
     }
 
     updateHUD();
+    if (tut.active) updateTutorial(dt);
     updateVisuals(dt, elapsed);
     renderer.render(scene, camera);
   }
