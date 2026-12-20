@@ -4,8 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Macro Bio-Butcher — Parallel Shift</title>
-<meta name="description" content="Macro Bio-Butcher — parallel bioreactor cooking game with realistic cultured beef">
+<meta name="description" content="Grow it. Smash it. Serve it.">
 <meta name="theme-color" content="#17191f">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Anthony Becker">
+<meta property="og:title" content="Macro Bio-Butcher">
+<meta property="og:description" content="Grow it. Smash it. Serve it.">
+<meta property="og:url" content="https://anthonybecker.me/butcher/">
+<meta property="og:image" content="https://anthonybecker.me/butcher/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A smashed burger patty searing in a cast-iron skillet next to three glass bioreactor dishes of growing meat.">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   *, *::before, *::after {
     margin: 0;
@@ -568,6 +578,24 @@
     text-shadow: 0 3px 0 #0b0d11;
     margin-bottom: 8px;
   }
+  /* Start screen: just the name, big and bouncing, and the button. */
+  #startModal .arcade-card { text-align: center; padding-top: 26px; padding-bottom: 22px; }
+  #startModal .card-title {
+    font-size: 46px;
+    line-height: 0.95;
+    margin: 6px 0 22px;
+    text-shadow: 0 4px 0 #0b0d11, 0 0 22px rgba(253, 224, 71, 0.35);
+    animation: titleBob 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes titleBob {
+    from { transform: rotate(-2.5deg) scale(1); }
+    to   { transform: rotate(2.5deg) scale(1.05); }
+  }
+  #startModal #btnStartDay { animation: startPulse 0.9s ease-in-out infinite alternate; }
+  @keyframes startPulse {
+    from { transform: scale(1); }
+    to   { transform: scale(1.04); }
+  }
   .card-desc {
     font-size: 12.5px;
     color: #cbd5e1;
@@ -753,16 +781,8 @@
   <div class="arcade-card">
     <div class="card-kicker">FLESHOID BIO-DINER</div>
     <div class="card-title">MACRO<br>BIO-BUTCHER</div>
-    <div class="card-desc">Grow meat in <b>three dishes at once</b>, cook it, and serve it before the <b>25-second day</b> ends.</div>
-    <div class="card-tips">
-      <div class="tip-box"><b>🧫 Three dishes</b>Meat takes a while to grow. Keep all three going.</div>
-      <div class="tip-box"><b>👀 Read the meat</b>Size, marbling and crust tell you when it's right.</div>
-      <div class="tip-box"><b>☣ Germs</b>A green germ ruins a dish. Toss it.</div>
-      <div class="tip-box"><b>💵 Day rush</b>Earn as much as you can before closing.</div>
-    </div>
-    <div class="card-desc" id="trainingNote" style="margin-top:10px;"><b>Days 1 and 2 show you how</b>, one step at a time.</div>
     <button class="btn red" id="btnStartDay" style="width:100%;min-height:54px;font-size:15px;" type="button">
-      ▶ START DAY 1 (25s)
+      ▶ START DAY 1
     </button>
   </div>
 </div>
@@ -2523,7 +2543,6 @@
       freeText: "The clock is running. Germs can strike now: toss any green dish!",
     },
   };
-  if (trainingDone()) el("trainingNote").remove();
   const tut = { active: false, guided: false, day: 0, i: 0, entered: -1, target: null, freeTimer: 0, nudgeT: 0 };
   const tutStep = () => TRAINING[tut.day].steps[tut.i];
 
