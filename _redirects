@@ -98,3 +98,7 @@
 # /world3/ (same origin as its saves and sign-in). Paths and query strings carry over (?game=keys, ?cell=x,y).
 /world3                    https://world2.anthonybecker.me/world3/  301
 /world3/*                  https://world2.anthonybecker.me/world3/:splat  301
+
+# fleshoid was replaced by butcher (Macro Bio-Butcher) on 2026-12-20
+/fleshoid    /butcher/  301
+/fleshoid/   /butcher/  301
