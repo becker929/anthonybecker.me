@@ -889,43 +889,46 @@
       .then((decoded) => {
         bgmBuffer = decoded;
         bgmLoading = false;
-        if (bgmWantPlay && game.running && !bgmSource) {
-          const elapsedOffset = Math.max(0, Math.min(decoded.duration - 0.1, DAY_LENGTH - game.dayTime));
-          startBgm(elapsedOffset);
-        }
+        if (bgmWantPlay && !bgmSource) startBgm();
       })
       .catch(() => {
         bgmLoading = false;
-        if (bgmWantPlay && game.running) startBgmFallback(Math.max(0, DAY_LENGTH - game.dayTime));
+        if (bgmWantPlay) startBgmFallback();
       });
   }
 
-  function startBgmFallback(offsetSec = 0) {
+  function startBgmFallback() {
     try {
       if (!bgmFallbackEl) {
         bgmFallbackEl = new Audio(BGM_URL);
         bgmFallbackEl.preload = "auto";
+        bgmFallbackEl.loop = true;
       }
-      bgmFallbackEl.currentTime = offsetSec;
+      if (!bgmFallbackEl.paused) return;
       bgmFallbackEl.volume = soundOn ? BGM_VOL : 0;
       bgmFallbackEl.play().catch(() => {});
     } catch (_) {}
   }
 
-  function startBgm(offsetSec = 0) {
+  // The soundtrack is one loop that starts with the first day and never stops: it runs on
+  // through guided steps and the end-of-day screens. Muting only turns its gain down.
+  function startBgm() {
     bgmWantPlay = true;
-    stopBgmNodes();
+    if (bgmSource) return;
     const ctx = ensureAudio();
     if (!ctx) {
-      if (soundOn) startBgmFallback(offsetSec);
+      startBgmFallback();
       return;
     }
     if (bgmBuffer && bgmGain) {
       const src = ctx.createBufferSource();
       src.buffer = bgmBuffer;
+      src.loop = true;
+      src.loopStart = 0;
+      src.loopEnd = Math.min(bgmBuffer.duration, DAY_LENGTH);
       src.connect(bgmGain);
       bgmGain.gain.setValueAtTime(soundOn ? BGM_VOL : 0, ctx.currentTime);
-      src.start(0, Math.max(0, Math.min(bgmBuffer.duration - 0.05, offsetSec)));
+      src.start(0);
       bgmSource = src;
     } else if (!bgmLoading) {
       loadBgmBuffer(ctx);
@@ -2471,7 +2474,7 @@
     beginTrainingDay(dayNum);
     loadOrder(tut.active ? TRAINING[dayNum].order : game.orderIdx);
     selectStation(0);
-    startBgm(0);
+    startBgm();
     sfxSeed();
   }
 
@@ -2479,7 +2482,6 @@
     endTrainingDay();
     game.running = false;
     game.holdingFat = false;
-    stopBgm(0.18);
     if (sizzleGain && audioCtx) sizzleGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
     sfxDinerBell(true);
     el("endKicker").textContent = `DAY ${game.day} COMPLETE!`;
@@ -2492,55 +2494,98 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Training: Days 1 and 2 teach the game, for everyone until they have finished Day 2.
+  // Training: Days 1-4 teach the game, for everyone until they have finished Day 4.
   // Each day opens with guided steps. During a guided step the clock waits, meat grows
   // fast and never overgrows, the skillet never burns, and only the control being taught
   // works: everything else (buttons, tabs, taps on the scene) is locked and greyed out.
   // When the day's steps are done the clock starts and the rest of the day is played freely.
   // ---------------------------------------------------------------------------
-  const TUT_KEY = "butcher.trainingDone";
+  const TUT_KEY = "butcher.training4Done"; // the four-day training; renamed so the old two-day key doesn't skip it
   function trainingDone() { try { return localStorage.getItem(TUT_KEY) === "1"; } catch { return false; } }
   const sk = () => game.skillet;
   // A step: the station it happens at, the actions it allows there, its line, and when it's done.
   // `sear`: how far the skillet may brown during the step (default: not at all).
+  // Helpers for step conditions.
+  const seeded = (i) => dishes[i].state === "growing" && !dishes[i].seedPending;
+  const grown = (i) => dishes[i].growth >= 78;
+  const served = (n) => () => game.dayServed >= n;
+  const TRAINING_DAYS = 4;
   const TRAINING = {
+    // Day 1: one order, start to finish.
     1: {
-      order: 0,
+      order: 0, // Diner 80/20 Smash: beef, med fat, hard sear
       steps: [
-        { station: 0, actions: () => ["seed:beef"], text: "Your first order wants Beef. Tap SEED BEEF.",
-          done: () => dishes[0].state === "growing" && !dishes[0].seedPending },
+        { station: 0, actions: () => ["seed:beef"], text: "Your first order wants Beef. Tap SEED BEEF.", done: () => seeded(0) },
         { station: 0, actions: () => ["fat"], text: "Hold ADD FAT. Med Fat means a little marbling.",
           done: () => dishes[0].fat >= 18 && !game.holdingFat },
-        { station: 0, actions: () => [], text: "Now wait. The ring glows green when the meat is grown.",
-          done: () => dishes[0].growth >= 78 },
-        { station: 0, actions: () => ["toSkillet"], text: "Grown! Tap TO SKILLET.",
-          done: () => sk().active },
-        { station: 3, actions: () => ["smash"], text: "Tap SMASH to press it flat.",
-          done: () => sk().smashed },
-        { station: 3, actions: () => ["flip"], text: "Tap FLIP to sear the other side.", sear: 40,
-          done: () => (sk().flips || 0) > 0 },
+        { station: 0, actions: () => [], text: "Now wait. The ring glows green when the meat is grown.", done: () => grown(0) },
+        { station: 0, actions: () => ["toSkillet"], text: "Grown! Tap TO SKILLET.", done: () => sk().active },
+        { station: 3, actions: () => ["smash"], text: "Tap SMASH to press it flat.", done: () => sk().smashed },
+        { station: 3, actions: () => ["flip"], text: "Tap FLIP to sear the other side.", sear: 40, done: () => (sk().flips || 0) > 0 },
         { station: 3, actions: () => (sk().sear >= 60 ? ["serve"] : []), text: "Hard Sear means a dark crust. Tap SERVE once it's brown.", sear: 80,
-          done: () => game.dayServed >= 1 },
+          done: served(1) },
       ],
       freeText: "The clock is running! Serve as many orders as you can.",
     },
+    // Day 2: another meat, a lean order, a lighter sear, tapping the kitchen, and a raw order.
     2: {
-      order: 4,
+      order: 3, // Alpine Bison: game, lean, med sear; then Bistro Tartare: beef, raw
       steps: [
-        { station: 0, actions: () => ["seed:beef"], text: "Tartare is Beef, served raw. Tap SEED BEEF.",
-          done: () => dishes[0].state === "growing" && !dishes[0].seedPending },
-        { station: 1, actions: () => ["seed:beef"], text: "Dishes grow side by side. Open DISH 2 and seed it too.",
-          done: () => dishes[1].state === "growing" && !dishes[1].seedPending },
-        { station: 0, actions: () => ["fat"], text: "Back to DISH 1. Hold ADD FAT for a little marbling.",
-          done: () => dishes[0].fat >= 16 && !game.holdingFat },
-        { station: 1, actions: () => ["toss"], text: "A germ hit DISH 2! Germs ruin the meat. Open it and TOSS it.",
-          enter: () => contaminate(1), done: () => dishes[1].state === "empty" },
-        { station: 0, actions: () => [], text: "Wait for DISH 1 to grow.",
-          done: () => dishes[0].growth >= 78 },
-        { station: 0, actions: () => ["plateRaw"], text: "Raw orders skip the skillet. Tap PLATE RAW.",
-          done: () => game.dayServed >= 1 },
+        { station: 0, actions: () => ["seed:game"], text: "Bison is Game meat. Tap SEED GAME.", done: () => seeded(0) },
+        { station: 0, actions: () => [], text: "Lean means no fat. Just let it grow.", done: () => grown(0) },
+        { station: 0, actions: () => ["toSkillet"], text: "Tap TO SKILLET.", done: () => sk().active },
+        { station: 3, actions: () => ["flip"], text: "Med Sear is lighter. FLIP it once.", sear: 26, done: () => (sk().flips || 0) > 0 },
+        { station: 3, actions: () => (sk().sear >= 32 ? ["serve"] : []), text: "Serve it medium brown, not dark. Tap SERVE.", sear: 46,
+          done: served(1) },
+        { station: 1, sceneOnly: true, actions: () => [], text: "You can tap a dish itself too. Tap DISH 2 in the kitchen.",
+          done: () => game.selectedStation === 1 },
+        { station: 1, actions: () => ["seed:beef"], text: "Tartare is Beef, served raw. Seed it here.", done: () => seeded(1) },
+        { station: 1, actions: () => ["fat"], text: "A little fat.", done: () => dishes[1].fat >= 14 && !game.holdingFat },
+        { station: 1, actions: () => [], text: "Wait for the green ring.", done: () => grown(1) },
+        { station: 1, actions: () => ["plateRaw"], text: "Raw orders skip the skillet. Tap PLATE RAW.", done: served(2) },
       ],
-      freeText: "The clock is running. Germs can strike now: toss any green dish!",
+      freeText: "Clock's running. Read each ticket: meat, fat, sear.",
+    },
+    // Day 3: juggling. Grow the next order while this one finishes; reseed while the skillet works.
+    3: {
+      order: 0, // Diner 80/20 Smash, then A5 Wagyu: both beef
+      steps: [
+        { station: 0, actions: () => ["seed:beef"], text: "Busy day. Seed DISH 1 with Beef.", done: () => seeded(0) },
+        { station: 1, actions: () => ["seed:beef"], text: "Don't wait around. Seed DISH 2 for the next order.", done: () => seeded(1) },
+        { station: 2, actions: () => ["seed:beef"], text: "And DISH 3. All three grow at once.", done: () => seeded(2) },
+        { station: 0, actions: () => ["fat"], text: "Back to DISH 1. A little fat for this ticket.", done: () => dishes[0].fat >= 18 && !game.holdingFat },
+        { station: 0, actions: () => (grown(0) ? ["toSkillet"] : []), text: "Once it's green, send it TO SKILLET.", done: () => sk().active },
+        { station: 0, actions: () => ["seed:beef"], text: "DISH 1 is free. Reseed it while the skillet works.", done: () => seeded(0) },
+        { station: 3, actions: () => ["smash"], text: "Now SMASH.", sear: 30, done: () => sk().smashed },
+        { station: 3, actions: () => (sk().sear >= 60 ? ["serve"] : []), text: "Dark crust, then SERVE.", sear: 80, done: served(1) },
+        { station: 1, actions: () => ["fat"], text: "Wagyu wants High Fat. DISH 2 is ready: hold ADD FAT longer.",
+          done: () => dishes[1].fat >= 40 && !game.holdingFat },
+        { station: 1, actions: () => ["toSkillet"], text: "TO SKILLET.", done: () => sk().active },
+        { station: 3, actions: () => ["smash"], text: "SMASH.", sear: 30, done: () => sk().smashed },
+        { station: 3, actions: () => (sk().sear >= 32 ? ["serve"] : []), text: "Med Sear: SERVE it lighter.", sear: 46, done: served(2) },
+      ],
+      freeText: "Keep all three dishes busy. The clock is running!",
+    },
+    // Day 4: what goes wrong. Overgrown meat, germs, and pork.
+    4: {
+      order: 2, // Heritage Pork Melt: pork, high fat, hard sear
+      steps: [
+        { station: 0, actions: () => ["seed:pork"], text: "Pork today. Tap SEED PORK.", done: () => seeded(0) },
+        { station: 1, actions: () => ["seed:pork"], text: "Seed DISH 2 as well.", done: () => seeded(1) },
+        { station: 2, actions: () => ["seed:pork"], text: "And DISH 3.", done: () => seeded(2) },
+        { station: 2, actions: () => [], overgrow: 2, text: "Meat left too long overgrows. Watch DISH 3's ring turn red.",
+          done: () => dishes[2].growth > 113 },
+        { station: 2, actions: () => ["toss"], text: "Overgrown meat is wasted. TOSS it.", done: () => dishes[2].state === "empty" },
+        { station: 1, actions: () => ["toss"], text: "A germ hit DISH 2! Germs ruin the meat. TOSS it.",
+          enter: () => contaminate(1), done: () => dishes[1].state === "empty" },
+        { station: 0, actions: () => ["fat"], text: "Back to DISH 1. High Fat: hold ADD FAT longer.",
+          done: () => dishes[0].fat >= 40 && !game.holdingFat },
+        { station: 0, actions: () => (grown(0) ? ["toSkillet"] : []), text: "Green ring? TO SKILLET.", done: () => sk().active },
+        { station: 3, actions: () => ["smash"], text: "SMASH.", sear: 30, done: () => sk().smashed },
+        { station: 3, actions: () => (sk().sear >= 60 ? ["serve"] : []), text: "Hard Sear: wait for a dark crust, then SERVE.", sear: 80,
+          done: served(1) },
+      ],
+      freeText: "Germs can strike now. Toss any green dish fast!",
     },
   };
   const tut = { active: false, guided: false, day: 0, i: 0, entered: -1, target: null, freeTimer: 0, nudgeT: 0 };
@@ -2557,7 +2602,7 @@
     if (game.selectedStation === idx) renderActionArea();
   }
 
-  // Called by startDay: Days 1 and 2 are training days until Day 2 has been finished once.
+  // Called by startDay: Days 1-4 are training days until Day 4 has been finished once.
   function beginTrainingDay(dayNum) {
     tut.active = !trainingDone() && !!TRAINING[dayNum];
     tut.guided = tut.active;
@@ -2567,14 +2612,14 @@
     tut.freeTimer = 0;
     if (tut.active) {
       placeCoach();
-      showCoach(tutStep().text, `${1}/${TRAINING[dayNum].steps.length}`);
+      showCoach(tutStep().text, `DAY ${dayNum} · 1/${TRAINING[dayNum].steps.length}`);
     } else {
       el("coach").classList.add("hidden");
     }
     refreshLocks();
   }
   function endTrainingDay() {
-    if (tut.active && tut.day >= 2) { try { localStorage.setItem(TUT_KEY, "1"); } catch {} }
+    if (tut.active && tut.day >= TRAINING_DAYS) { try { localStorage.setItem(TUT_KEY, "1"); } catch {} }
     tut.active = false;
     tut.guided = false;
     setCoachTarget(null);
@@ -2586,7 +2631,8 @@
   function allowed(name, station) {
     if (!tut.guided) return true;
     const st = tutStep();
-    if (name === "select") return station === st.station;
+    if (name === "select") return station === st.station && !st.sceneOnly;
+    if (name === "tap") return station === st.station;
     return station === st.station && st.actions().includes(name);
   }
   function can(name, station) {
@@ -2642,6 +2688,7 @@
   }
   // What to outline: the step's control if its station has focus, else that station's tab.
   function stepTarget(st) {
+    if (st.sceneOnly) return null; // the floating tag in the kitchen is the target
     if (game.selectedStation !== st.station) return tabBtns[st.station];
     const acts = st.actions();
     if (!acts.length) return null;
@@ -2666,7 +2713,9 @@
     if (tut.entered !== tut.i) {
       tut.entered = tut.i;
       if (st.enter) st.enter();
-      showCoach(st.text, `${tut.i + 1}/${plan.steps.length}`);
+      // A "tap it in the kitchen" step swings the camera to that station so it's on screen to tap.
+      if (st.sceneOnly) updateCameraTargets(st.station);
+      showCoach(st.text, `DAY ${tut.day} · ${tut.i + 1}/${plan.steps.length}`);
     }
     if (st.done()) {
       tut.i += 1;
@@ -2692,7 +2741,7 @@
     if (sizzleGain && audioCtx && !soundOn) sizzleGain.gain.setTargetAtTime(0, audioCtx.currentTime, 0.05);
     if (bgmGain && audioCtx) bgmGain.gain.setTargetAtTime(soundOn ? BGM_VOL : 0, audioCtx.currentTime, 0.04);
     if (bgmFallbackEl) bgmFallbackEl.volume = soundOn ? BGM_VOL : 0;
-    if (soundOn && game.running && !bgmSource) startBgm(Math.max(0, DAY_LENGTH - game.dayTime));
+    if (soundOn && !bgmSource) startBgm();
   });
 
   // ---------------------------------------------------------------------------
@@ -2714,7 +2763,7 @@
     // Check 3 dishes
     for (let i = 0; i < 3; i++) {
       if (screenDist(DISH_POSITIONS[i], e.clientX, e.clientY, rect) < 76) {
-        if (!can("select", i)) return;
+        if (!can("tap", i)) return;
         selectStation(i);
         if (dishes[i].state === "contaminated") tossDish(i);
         return;
@@ -2724,7 +2773,7 @@
     if (screenDist(POS_SEAR, e.clientX, e.clientY, rect) < 92) {
       if (game.selectedStation === 3 && game.skillet.active) {
         doSmash();
-      } else if (can("select", 3)) {
+      } else if (can("tap", 3)) {
         selectStation(3);
       }
     }
@@ -3018,11 +3067,13 @@
           // Practice grows meat three times as fast so the lesson doesn't stall.
           // Guided steps grow meat three times as fast and stop at a perfect size,
           // so the lesson doesn't stall and a slow first-timer can't overgrow it.
-          d.growth = Math.min(tut.guided ? 96 : 130, d.growth + dt * 5.2 * rate * (tut.guided ? 3 : 1));
+          const capped = tut.guided && tutStep().overgrow !== d.id;
+          // The cap stops growth; it never shrinks meat that is already past it (the overgrown lesson dish).
+          d.growth = Math.max(d.growth, Math.min(capped ? 96 : 130, d.growth + dt * 5.2 * rate * (tut.guided ? 3 : 1)));
 
           // Germ contamination roll -> immediately contaminates dish & requires tossing!
-          // Germs: never during guided steps, and not at all on training Day 1.
-          const germsOn = !tut.guided && !(tut.active && tut.day < 2);
+          // Germs: never during guided steps, and only from the day that teaches them (Day 4).
+          const germsOn = !tut.guided && !(tut.active && tut.day < 4);
           if (germsOn && d.growth > 24 && d.growth < 105) {
             d.germCooldown -= dt;
             if (d.germCooldown <= 0) {
