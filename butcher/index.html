@@ -663,6 +663,17 @@
     padding: 6px 2px;
     cursor: pointer;
   }
+  /* During a guided step every control but the one being taught is locked. */
+  .locked {
+    opacity: 0.3;
+    filter: grayscale(0.7);
+  }
+  .coach.nudge { animation: coachNudge 0.36s ease; }
+  @keyframes coachNudge {
+    0%, 100% { transform: translateX(-50%); }
+    25% { transform: translateX(calc(-50% - 8px)); }
+    75% { transform: translateX(calc(-50% + 8px)); }
+  }
   .coach-target {
     outline: 3px solid #fde047;
     outline-offset: 2px;
@@ -742,16 +753,14 @@
   <div class="arcade-card">
     <div class="card-kicker">FLESHOID BIO-DINER</div>
     <div class="card-title">MACRO<br>BIO-BUTCHER</div>
-    <div class="card-desc">Run <b>3 bioreactor dishes in parallel</b> during a fast <b>25-second day</b>. Judge maturity, marbling, and sear purely by eye!</div>
+    <div class="card-desc">Grow meat in <b>three dishes at once</b>, cook it, and serve it before the <b>25-second day</b> ends.</div>
     <div class="card-tips">
-      <div class="tip-box"><b>🧫 3 Parallel Dishes</b>Growth is slower—keep multiple plates growing!</div>
-      <div class="tip-box"><b>👀 Read the Meat</b>No meters: watch plumpness, marbling &amp; crust.</div>
-      <div class="tip-box"><b>☣ Germs = Toss!</b>If a green germ hits a dish, toss it immediately.</div>
-      <div class="tip-box"><b>💵 25s Day Rush</b>Make as much cash as you can before closing!</div>
+      <div class="tip-box"><b>🧫 Three dishes</b>Meat takes a while to grow. Keep all three going.</div>
+      <div class="tip-box"><b>👀 Read the meat</b>Size, marbling and crust tell you when it's right.</div>
+      <div class="tip-box"><b>☣ Germs</b>A green germ ruins a dish. Toss it.</div>
+      <div class="tip-box"><b>💵 Day rush</b>Earn as much as you can before closing.</div>
     </div>
-    <button class="btn amber" id="btnTutorial" style="width:100%;min-height:50px;font-size:14px;margin-bottom:8px;" type="button">
-      ▶ LEARN TO PLAY (1 MIN)
-    </button>
+    <div class="card-desc" id="trainingNote" style="margin-top:10px;"><b>Days 1 and 2 show you how</b>, one step at a time.</div>
     <button class="btn red" id="btnStartDay" style="width:100%;min-height:54px;font-size:15px;" type="button">
       ▶ START DAY 1 (25s)
     </button>
@@ -762,7 +771,6 @@
 <div class="coach hidden" id="coach" aria-live="polite">
   <span class="coach-step" id="coachStep">1/7</span>
   <span class="coach-text" id="coachText"></span>
-  <button class="coach-skip" id="coachSkip" type="button">Skip</button>
 </div>
 
 <!-- END-OF-DAY SUMMARY OVERLAY -->
@@ -2133,11 +2141,16 @@
   tabBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       ensureAudio();
-      selectStation(parseInt(btn.dataset.station, 10));
+      const idx = parseInt(btn.dataset.station, 10);
+      if (can("select", idx)) selectStation(idx);
     });
   });
 
   function renderActionArea() {
+    renderActionAreaInner();
+    if (typeof refreshLocks === "function") refreshLocks();
+  }
+  function renderActionAreaInner() {
     const st = game.selectedStation;
     if (st < 3) {
       const d = dishes[st];
@@ -2176,7 +2189,7 @@
           </div>
         `;
         const btnFat = el("btnFat");
-        const startFat = (e) => { e.preventDefault(); ensureAudio(); game.holdingFat = true; btnFat.classList.add("holding"); };
+        const startFat = (e) => { e.preventDefault(); ensureAudio(); if (!can("fat", st)) return; game.holdingFat = true; btnFat.classList.add("holding"); };
         const stopFat  = ()  => { game.holdingFat = false; btnFat.classList.remove("holding"); };
         btnFat.addEventListener("pointerdown", startFat);
         window.addEventListener("pointerup", stopFat);
@@ -2207,13 +2220,14 @@
             <button class="btn muted-btn" id="btnBackToDish" type="button">SKILLET EMPTY — TAP A DISH TO GROW &amp; SEND</button>
           </div>
         `;
-        el("btnBackToDish").addEventListener("click", () => selectStation(0));
+        el("btnBackToDish").addEventListener("click", () => { if (can("select", 0)) selectStation(0); });
       }
     }
   }
 
   function seedDish(idx, sp) {
     if (!game.running) return;
+    if (!can(`seed:${sp}`, idx)) return;
     ensureAudio();
     const d = dishes[idx];
     if (d.state !== "empty") return;
@@ -2232,6 +2246,7 @@
   }
 
   function tossDish(idx) {
+    if (!can("toss", idx)) return;
     const d = dishes[idx];
     const wasGerm = d.state === "contaminated";
     sfxToss();
@@ -2247,6 +2262,7 @@
   }
 
   function sendDishToSkillet(idx) {
+    if (!can("toSkillet", idx)) return;
     const d = dishes[idx];
     if (d.state !== "growing") return;
     if (game.skillet.active) {
@@ -2264,6 +2280,7 @@
     sk.sear = 0;
     sk.contaminated = false;
     sk.smashed = false;
+    sk.flips = 0;
     sk.squashY = 1.0;
     sk.hopFrom.copy(d.pos);
     sk.hopTo.copy(POS_SEAR);
@@ -2287,6 +2304,7 @@
   function doSmash() {
     const sk = game.skillet;
     if (!sk.active) return;
+    if (!can("smash", 3)) return;
     sfxSmash();
     sk.smashed = true;
     sk.sear = Math.min(118, sk.sear + 18);
@@ -2302,6 +2320,8 @@
   function doFlip() {
     const sk = game.skillet;
     if (!sk.active) return;
+    if (!can("flip", 3)) return;
+    sk.flips = (sk.flips || 0) + 1;
     sfxFlip();
     sk.hopFrom.copy(POS_SEAR);
     sk.hopTo.copy(POS_SEAR);
@@ -2381,10 +2401,12 @@
   function serveFromSkillet() {
     const sk = game.skillet;
     if (!sk.active) return;
+    if (!can("serve", 3)) return;
     evaluateAndServe({ ...sk }, POS_SEAR);
   }
 
   function serveFromDishRaw(idx) {
+    if (!can("plateRaw", idx)) return;
     const d = dishes[idx];
     if (d.state !== "growing") return;
     const data = { species: d.species, growth: d.growth, fat: d.fat, sear: 0, contaminated: false, smashed: false };
@@ -2416,8 +2438,6 @@
 
   function startDay(dayNum) {
     ensureAudio();
-    if (tut.active) endTutorial();
-    el("startModal").classList.add("hidden");
     game.day = dayNum;
     game.dayTime = DAY_LENGTH;
     game.dayMoney = 0;
@@ -2428,13 +2448,15 @@
     el("statDayMoney").textContent = "$0";
     el("startModal").classList.add("hidden");
     el("endModal").classList.add("hidden");
-    loadOrder(game.orderIdx);
+    beginTrainingDay(dayNum);
+    loadOrder(tut.active ? TRAINING[dayNum].order : game.orderIdx);
     selectStation(0);
     startBgm(0);
     sfxSeed();
   }
 
   function endDay() {
+    endTrainingDay();
     game.running = false;
     game.holdingFat = false;
     stopBgm(0.18);
@@ -2450,155 +2472,198 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Tutorial: one practice order, played for real, with the clock stopped. Each step
-  // says one thing and outlines the control to press; if that control isn't on screen
-  // (wrong station focused), it outlines the station tab instead.
+  // Training: Days 1 and 2 teach the game, for everyone until they have finished Day 2.
+  // Each day opens with guided steps. During a guided step the clock waits, meat grows
+  // fast and never overgrows, the skillet never burns, and only the control being taught
+  // works: everything else (buttons, tabs, taps on the scene) is locked and greyed out.
+  // When the day's steps are done the clock starts and the rest of the day is played freely.
   // ---------------------------------------------------------------------------
-  const TUT_KEY = "butcher.tutorialDone";
-  const tut = { active: false, step: 0, dish: 0, timer: 0, target: null, shownStep: -1 };
-  const TUT_STEPS = [
-    { text: "The ticket wants Beef. Tap SEED BEEF." },
-    { text: "Hold ADD FAT for a moment. Med Fat = a little marbling." },
-    { text: "Now wait. The ring glows green when the meat is grown." },
-    { text: "Grown! Tap TO SKILLET." },
-    { text: "Tap SMASH to press it flat." },
-    { text: "Let it brown. Hard Sear = a dark crust. Then tap SERVE." },
-    { text: "A germ landed in Dish 2! Toss that dish." },
-  ];
-  function tutorialDone() { try { return localStorage.getItem(TUT_KEY) === "1"; } catch { return false; } }
-  function styleStartButtons() {
-    // First visit: learning is the big red button. After that, the day is.
-    const learnFirst = !tutorialDone();
-    el("btnTutorial").className = learnFirst ? "btn red" : "btn muted-btn";
-    el("btnStartDay").className = learnFirst ? "btn muted-btn" : "btn red";
-  }
-  styleStartButtons();
+  const TUT_KEY = "butcher.trainingDone";
+  function trainingDone() { try { return localStorage.getItem(TUT_KEY) === "1"; } catch { return false; } }
+  const sk = () => game.skillet;
+  // A step: the station it happens at, the actions it allows there, its line, and when it's done.
+  // `sear`: how far the skillet may brown during the step (default: not at all).
+  const TRAINING = {
+    1: {
+      order: 0,
+      steps: [
+        { station: 0, actions: () => ["seed:beef"], text: "Your first order wants Beef. Tap SEED BEEF.",
+          done: () => dishes[0].state === "growing" && !dishes[0].seedPending },
+        { station: 0, actions: () => ["fat"], text: "Hold ADD FAT. Med Fat means a little marbling.",
+          done: () => dishes[0].fat >= 18 && !game.holdingFat },
+        { station: 0, actions: () => [], text: "Now wait. The ring glows green when the meat is grown.",
+          done: () => dishes[0].growth >= 78 },
+        { station: 0, actions: () => ["toSkillet"], text: "Grown! Tap TO SKILLET.",
+          done: () => sk().active },
+        { station: 3, actions: () => ["smash"], text: "Tap SMASH to press it flat.",
+          done: () => sk().smashed },
+        { station: 3, actions: () => ["flip"], text: "Tap FLIP to sear the other side.", sear: 40,
+          done: () => (sk().flips || 0) > 0 },
+        { station: 3, actions: () => (sk().sear >= 60 ? ["serve"] : []), text: "Hard Sear means a dark crust. Tap SERVE once it's brown.", sear: 80,
+          done: () => game.dayServed >= 1 },
+      ],
+      freeText: "The clock is running! Serve as many orders as you can.",
+    },
+    2: {
+      order: 4,
+      steps: [
+        { station: 0, actions: () => ["seed:beef"], text: "Tartare is Beef, served raw. Tap SEED BEEF.",
+          done: () => dishes[0].state === "growing" && !dishes[0].seedPending },
+        { station: 1, actions: () => ["seed:beef"], text: "Dishes grow side by side. Open DISH 2 and seed it too.",
+          done: () => dishes[1].state === "growing" && !dishes[1].seedPending },
+        { station: 0, actions: () => ["fat"], text: "Back to DISH 1. Hold ADD FAT for a little marbling.",
+          done: () => dishes[0].fat >= 16 && !game.holdingFat },
+        { station: 1, actions: () => ["toss"], text: "A germ hit DISH 2! Germs ruin the meat. Open it and TOSS it.",
+          enter: () => contaminate(1), done: () => dishes[1].state === "empty" },
+        { station: 0, actions: () => [], text: "Wait for DISH 1 to grow.",
+          done: () => dishes[0].growth >= 78 },
+        { station: 0, actions: () => ["plateRaw"], text: "Raw orders skip the skillet. Tap PLATE RAW.",
+          done: () => game.dayServed >= 1 },
+      ],
+      freeText: "The clock is running. Germs can strike now: toss any green dish!",
+    },
+  };
+  if (trainingDone()) el("trainingNote").remove();
+  const tut = { active: false, guided: false, day: 0, i: 0, entered: -1, target: null, freeTimer: 0, nudgeT: 0 };
+  const tutStep = () => TRAINING[tut.day].steps[tut.i];
 
-  function startTutorial() {
-    ensureAudio();
-    Object.assign(tut, { active: true, step: 0, dish: 0, timer: 0, shownStep: -1 });
-    game.day = 1;
-    game.dayTime = DAY_LENGTH;
-    game.dayMoney = 0;
-    game.dayServed = 0;
-    game.running = true;
-    resetKitchen();
-    el("hudDay").textContent = "PRACTICE";
-    el("statDayMoney").textContent = "$0";
-    el("startModal").classList.add("hidden");
-    el("endModal").classList.add("hidden");
-    loadOrder(0);
-    selectStation(0);
-    placeCoach();
-    el("coach").classList.remove("hidden");
+  function contaminate(idx) {
+    const g = dishes[idx];
+    g.state = "contaminated";
+    g.seedPending = false;
+    g.patty.visible = true;
+    sfxGermAlert();
+    shakeAmp = 0.07;
+    spawnBurst(g.pos, 10, 0xa3e635, 0x4d7c0f, 2.0, 1.8);
+    if (game.selectedStation === idx) renderActionArea();
   }
-  function endTutorial() {
+
+  // Called by startDay: Days 1 and 2 are training days until Day 2 has been finished once.
+  function beginTrainingDay(dayNum) {
+    tut.active = !trainingDone() && !!TRAINING[dayNum];
+    tut.guided = tut.active;
+    tut.day = dayNum;
+    tut.i = 0;
+    tut.entered = -1;
+    tut.freeTimer = 0;
+    if (tut.active) {
+      placeCoach();
+      showCoach(tutStep().text, `${1}/${TRAINING[dayNum].steps.length}`);
+    } else {
+      el("coach").classList.add("hidden");
+    }
+    refreshLocks();
+  }
+  function endTrainingDay() {
+    if (tut.active && tut.day >= 2) { try { localStorage.setItem(TUT_KEY, "1"); } catch {} }
     tut.active = false;
+    tut.guided = false;
     setCoachTarget(null);
     el("coach").classList.add("hidden");
-    try { localStorage.setItem(TUT_KEY, "1"); } catch {}
-    game.running = false;
-    game.totalMoney = 0;
-    game.dayMoney = 0;
-    resetKitchen();
-    loadOrder(0);
-    selectStation(0);
-    el("hudDay").textContent = "DAY 1";
-    el("statDayMoney").textContent = "$0";
-    game.dayTime = DAY_LENGTH;
-    styleStartButtons();
-    el("startModal").classList.remove("hidden");
+    refreshLocks();
   }
+
+  // The gate every player action goes through. Outside guided steps everything is allowed.
+  function allowed(name, station) {
+    if (!tut.guided) return true;
+    const st = tutStep();
+    if (name === "select") return station === st.station;
+    return station === st.station && st.actions().includes(name);
+  }
+  function can(name, station) {
+    if (allowed(name, station)) return true;
+    nudge();
+    return false;
+  }
+  function nudge() {
+    const c = el("coach");
+    c.classList.remove("nudge");
+    void c.offsetWidth;
+    c.classList.add("nudge");
+  }
+  const ACTION_IDS = { btnFat: "fat", btnToss: "toss", btnTossGerm: "toss", btnPlateRaw: "plateRaw", btnToSkillet: "toSkillet",
+    btnSmash: "smash", btnFlip: "flip", btnServe: "serve", btnBackToDish: "select0" };
+  function actionOf(node) {
+    if (node.classList.contains("st-tab")) return ["select", parseInt(node.dataset.station, 10)];
+    if (node.dataset.seed) return [`seed:${node.dataset.seed}`, game.selectedStation];
+    const a = ACTION_IDS[node.id];
+    if (a === "select0") return ["select", 0];
+    return a ? [a, game.selectedStation] : null;
+  }
+  // Grey out every control the current step doesn't allow.
+  function refreshLocks() {
+    const nodes = [...tabBtns, ...actionArea.querySelectorAll("button")];
+    for (const n of nodes) {
+      const a = actionOf(n);
+      const lock = !!a && !allowed(a[0], a[1]);
+      if (n.classList.contains("locked") !== lock) n.classList.toggle("locked", lock);
+    }
+  }
+
   function placeCoach() {
     const dock = document.querySelector(".dock");
     el("coach").style.bottom = `${dock.getBoundingClientRect().height + 18}px`;
   }
   window.addEventListener("resize", placeCoach);
+  function showCoach(text, step) {
+    const c = el("coach");
+    c.classList.remove("hidden");
+    el("coachStep").textContent = step;
+    const t = el("coachText");
+    t.textContent = text;
+    t.classList.remove("pop");
+    void t.offsetWidth;
+    t.classList.add("pop");
+  }
   function setCoachTarget(node) {
     if (tut.target === node) return;
     if (tut.target) tut.target.classList.remove("coach-target");
     tut.target = node;
     if (node) node.classList.add("coach-target");
   }
-  // The control for this step if its station is focused, else the station's tab.
-  function targetAt(station, selector) {
-    if (game.selectedStation !== station) return tabBtns[station];
-    return selector ? actionArea.querySelector(selector) : null;
+  // What to outline: the step's control if its station has focus, else that station's tab.
+  function stepTarget(st) {
+    if (game.selectedStation !== st.station) return tabBtns[st.station];
+    const acts = st.actions();
+    if (!acts.length) return null;
+    const a = acts[0];
+    if (a.startsWith("seed:")) return actionArea.querySelector(`[data-seed="${a.slice(5)}"]`);
+    const id = Object.keys(ACTION_IDS).find((k) => ACTION_IDS[k] === a && actionArea.querySelector(`#${k}`));
+    return id ? actionArea.querySelector(`#${id}`) : null;
   }
+
   function updateTutorial(dt) {
-    const d = dishes[tut.dish];
-    let target = null;
-    switch (tut.step) {
-      case 0: {
-        const seeded = dishes.findIndex((x) => x.state !== "empty");
-        if (seeded >= 0) { tut.dish = seeded; tut.step = 1; break; }
-        target = actionArea.querySelector('[data-seed="beef"]') || tabBtns[0];
-        break;
-      }
-      case 1:
-        if (d.state === "empty") { tut.step = 0; break; }
-        if (d.fat >= 18 && !game.holdingFat) { tut.step = 2; break; }
-        target = targetAt(tut.dish, "#btnFat");
-        break;
-      case 2:
-        if (d.state === "empty") { tut.step = 0; break; }
-        if (d.growth >= 78) { tut.step = 3; break; }
-        target = game.selectedStation === tut.dish ? null : tabBtns[tut.dish];
-        break;
-      case 3:
-        if (game.skillet.active) { tut.step = 4; break; }
-        if (d.state === "empty") { tut.step = 0; break; }
-        target = targetAt(tut.dish, "#btnToSkillet");
-        break;
-      case 4:
-        if (game.skillet.smashed) { tut.step = 5; break; }
-        if (!game.skillet.active) { tut.step = 0; break; }
-        target = targetAt(3, "#btnSmash");
-        break;
-      case 5:
-        if (game.dayServed > 0) { tut.step = 6; tut.timer = 1.5; break; }
-        if (!game.skillet.active) { tut.step = 0; break; }
-        target = game.skillet.sear >= 60 ? targetAt(3, "#btnServe") : null;
-        break;
-      case 6: {
-        const g = dishes[1];
-        if (tut.timer > 0) {
-          // Let the serve stamp play, then drop a germ into Dish 2.
-          tut.timer -= dt;
-          if (tut.timer <= 0) {
-            g.state = "contaminated";
-            g.seedPending = false;
-            g.species = "beef";
-            g.growth = 46;
-            g.fat = 8;
-            g.patty.visible = true;
-            g.meatUniforms.uSpeciesCol.value.copy(SPECIES.beef.linCol);
-            sfxGermAlert();
-            shakeAmp = 0.07;
-            spawnBurst(g.pos, 10, 0xa3e635, 0x4d7c0f, 2.0, 1.8);
-            if (game.selectedStation === 1) renderActionArea();
-          }
-          return; // the coach stays on step 5's text until the germ lands
-        }
-        if (g.state !== "contaminated") { endTutorial(); return; }
-        target = targetAt(1, "#btnTossGerm");
-        break;
-      }
-    }
     if (!tut.active) return;
-    setCoachTarget(target);
-    if (tut.shownStep !== tut.step) {
-      tut.shownStep = tut.step;
-      el("coachStep").textContent = `${tut.step + 1}/${TUT_STEPS.length}`;
-      const t = el("coachText");
-      t.textContent = TUT_STEPS[tut.step].text;
-      t.classList.remove("pop");
-      void t.offsetWidth;
-      t.classList.add("pop");
+    if (!tut.guided) {
+      // Free part of a training day: show the send-off line for a few seconds, then get out of the way.
+      if (tut.freeTimer > 0) {
+        tut.freeTimer -= dt;
+        if (tut.freeTimer <= 0) el("coach").classList.add("hidden");
+      }
+      return;
     }
+    const plan = TRAINING[tut.day];
+    let st = tutStep();
+    if (tut.entered !== tut.i) {
+      tut.entered = tut.i;
+      if (st.enter) st.enter();
+      showCoach(st.text, `${tut.i + 1}/${plan.steps.length}`);
+    }
+    if (st.done()) {
+      tut.i += 1;
+      if (tut.i >= plan.steps.length) {
+        tut.guided = false;
+        setCoachTarget(null);
+        refreshLocks();
+        showCoach(plan.freeText, "GO!");
+        tut.freeTimer = 3.5;
+        return;
+      }
+      return; // the next step starts on the next frame
+    }
+    setCoachTarget(stepTarget(st));
+    refreshLocks();
   }
-  el("btnTutorial").addEventListener("click", startTutorial);
-  el("coachSkip").addEventListener("click", endTutorial);
 
   el("btnStartDay").addEventListener("click", () => startDay(1));
   el("btnNextDay").addEventListener("click", () => startDay(game.day + 1));
@@ -2630,12 +2695,9 @@
     // Check 3 dishes
     for (let i = 0; i < 3; i++) {
       if (screenDist(DISH_POSITIONS[i], e.clientX, e.clientY, rect) < 76) {
-        if (dishes[i].state === "contaminated") {
-          tossDish(i);
-          selectStation(i);
-        } else {
-          selectStation(i);
-        }
+        if (!can("select", i)) return;
+        selectStation(i);
+        if (dishes[i].state === "contaminated") tossDish(i);
         return;
       }
     }
@@ -2643,7 +2705,7 @@
     if (screenDist(POS_SEAR, e.clientX, e.clientY, rect) < 92) {
       if (game.selectedStation === 3 && game.skillet.active) {
         doSmash();
-      } else {
+      } else if (can("select", 3)) {
         selectStation(3);
       }
     }
@@ -2926,7 +2988,7 @@
     elapsed += dt;
 
     if (game.running) {
-      if (!tut.active) game.dayTime = Math.max(0, game.dayTime - dt);
+      if (!tut.guided) game.dayTime = Math.max(0, game.dayTime - dt);
       if (game.dayTime <= 0) {
         endDay();
       } else {
@@ -2935,11 +2997,14 @@
           if (d.state !== "growing" || d.seedPending) continue;
           const rate = SPECIES[d.species].rate;
           // Practice grows meat three times as fast so the lesson doesn't stall.
-          // Practice also stops at a perfect size, so a slow first-timer can't overgrow it.
-          d.growth = Math.min(tut.active ? 96 : 130, d.growth + dt * 5.2 * rate * (tut.active ? 3 : 1));
+          // Guided steps grow meat three times as fast and stop at a perfect size,
+          // so the lesson doesn't stall and a slow first-timer can't overgrow it.
+          d.growth = Math.min(tut.guided ? 96 : 130, d.growth + dt * 5.2 * rate * (tut.guided ? 3 : 1));
 
           // Germ contamination roll -> immediately contaminates dish & requires tossing!
-          if (!tut.active && d.growth > 24 && d.growth < 105) {
+          // Germs: never during guided steps, and not at all on training Day 1.
+          const germsOn = !tut.guided && !(tut.active && tut.day < 2);
+          if (germsOn && d.growth > 24 && d.growth < 105) {
             d.germCooldown -= dt;
             if (d.germCooldown <= 0) {
               d.germCooldown = 7.5 + Math.random() * 6.5;
@@ -2959,7 +3024,8 @@
         if (game.holdingFat && game.selectedStation < 3) {
           const d = dishes[game.selectedStation];
           if (d.state === "growing" && !d.seedPending) {
-            d.fat = Math.min(68, d.fat + dt * 32);
+            // A guided step stops the fat inside the order's range, so holding too long can't spoil the lesson.
+            d.fat = Math.min(tut.guided ? game.order.fat[1] - 3 : 68, d.fat + dt * 32);
             game.fatSfxTimer -= dt;
             if (game.fatSfxTimer <= 0) {
               game.fatSfxTimer = 0.085;
@@ -2971,7 +3037,9 @@
 
         // Skillet heat runs continuously in parallel while you tend dishes!
         if (game.skillet.active) {
-          game.skillet.sear = Math.min(125, game.skillet.sear + dt * 16.5);
+          // A guided step lets the skillet brown only as far as its `sear` cap (default: hold).
+          const cap = tut.guided ? (tutStep().sear ?? game.skillet.sear) : 125;
+          game.skillet.sear = Math.max(game.skillet.sear, Math.min(cap, game.skillet.sear + dt * 16.5));
         }
       }
     }
