@@ -42,15 +42,17 @@
     inset: 0;
     pointer-events: none;
     z-index: 10;
-    box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0);
-    transition: box-shadow 0.25s ease;
+    box-shadow: inset 0 0 88px rgba(220, 38, 38, 0.50);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    will-change: opacity;
   }
   .screen-vignette.urgent {
     animation: urgentVignette 0.5s infinite alternate;
   }
   @keyframes urgentVignette {
-    from { box-shadow: inset 0 0 32px rgba(220, 38, 38, 0.16); }
-    to   { box-shadow: inset 0 0 88px rgba(220, 38, 38, 0.50); }
+    from { opacity: 0.35; }
+    to   { opacity: 1; }
   }
 
   /* =========================================================================
@@ -189,7 +191,8 @@
     height: 100%;
     width: 100%;
     background: linear-gradient(90deg, #f97316 0%, #facc15 55%, #4ade80 100%);
-    transition: width 0.06s linear;
+    transform-origin: 0 50%;
+    will-change: transform;
   }
   .day-bar-fill.urgent {
     background: linear-gradient(90deg, #dc2626 0%, #f87171 100%);
@@ -1009,13 +1012,19 @@
 
   const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.08, 40);
 
+  // Phones and tablets are fill-rate bound: render fewer pixels and cheaper shadows there,
+  // and let the frame-time governor in animate() step resolution down further if needed.
+  const IS_MOBILE = window.matchMedia("(pointer: coarse)").matches;
+  const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? 1.25 : 1.5);
+  const MIN_PIXEL_RATIO = Math.min(0.75, MAX_PIXEL_RATIO);
+  let pixelRatio = MAX_PIXEL_RATIO;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = IS_MOBILE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   document.body.appendChild(renderer.domElement);
 
   const { beefTex, fatTex } = buildProceduralLUTs();
@@ -1058,7 +1067,7 @@
   const keyLight = new THREE.DirectionalLight(0xfff4e0, 2.5);
   keyLight.position.set(2.8, 6.5, 4.2);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.mapSize.set(IS_MOBILE ? 512 : 1024, IS_MOBILE ? 512 : 1024);
   keyLight.shadow.camera.left = -5.4;
   keyLight.shadow.camera.right = 5.4;
   keyLight.shadow.camera.top = 3.6;
@@ -1806,6 +1815,11 @@
   };
 
   const el = (id) => document.getElementById(id);
+  // Per-frame HUD writes go through these so the DOM is touched only when a value changes.
+  const hudCache = new Map();
+  function setText(id, v) { if (hudCache.get(id) !== v) { hudCache.set(id, v); el(id).textContent = v; } }
+  function setClass(id, v) { const k = id + "#c"; if (hudCache.get(k) !== v) { hudCache.set(k, v); el(id).className = v; } }
+  function toggleClass(node, key, cls, on) { const k = key + "#" + cls; if (hudCache.get(k) !== on) { hudCache.set(k, on); node.classList.toggle(cls, on); } }
   const actionArea = el("actionArea");
   const calloutLayer = el("calloutLayer");
   const tabBtns = Array.from(el("stationTabs").querySelectorAll(".st-tab"));
@@ -2239,26 +2253,26 @@
   // ---------------------------------------------------------------------------
   function updateHUD() {
     const t = Math.max(0, game.dayTime);
-    el("statDayClock").textContent = `${t.toFixed(1)}s`;
+    setText("statDayClock", `${t.toFixed(1)}s`);
     const urgent = game.running && t <= 6.0;
-    el("clockHero").classList.toggle("urgent", urgent);
-    el("vignette").classList.toggle("urgent", urgent);
+    toggleClass(el("clockHero"), "clockHero", "urgent", urgent);
+    toggleClass(el("vignette"), "vignette", "urgent", urgent);
     const bar = el("dayBarFill");
-    bar.style.width = `${(t / DAY_LENGTH) * 100}%`;
-    bar.classList.toggle("urgent", urgent);
+    const barScale = (t / DAY_LENGTH).toFixed(3);
+    if (hudCache.get("bar") !== barScale) { hudCache.set("bar", barScale); bar.style.transform = `scaleX(${barScale})`; }
+    toggleClass(bar, "bar", "urgent", urgent);
 
     // Subtle diegetic dots on station tabs (no numeric percentages!)
     for (let i = 0; i < 3; i++) {
       const d = dishes[i];
-      const dot = el(`dot${i}`);
       const tab = tabBtns[i];
-      tab.classList.toggle("germ-alert", d.state === "contaminated");
-      if (d.state === "contaminated") dot.className = "st-dot germ";
-      else if (d.state === "growing" && d.growth >= 76) dot.className = "st-dot ready";
-      else if (d.state === "growing") dot.className = "st-dot growing";
-      else dot.className = "st-dot";
+      toggleClass(tab, `tab${i}`, "germ-alert", d.state === "contaminated");
+      if (d.state === "contaminated") setClass(`dot${i}`, "st-dot germ");
+      else if (d.state === "growing" && d.growth >= 76) setClass(`dot${i}`, "st-dot ready");
+      else if (d.state === "growing") setClass(`dot${i}`, "st-dot growing");
+      else setClass(`dot${i}`, "st-dot");
     }
-    el("dot3").className = game.skillet.active ? "st-dot searing" : "st-dot";
+    setClass("dot3", game.skillet.active ? "st-dot searing" : "st-dot");
   }
 
   // ---------------------------------------------------------------------------
@@ -2442,6 +2456,7 @@
   window.addEventListener("resize", () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
     updateCameraTargets(game.selectedStation);
   });
@@ -2457,9 +2472,42 @@
   const clock = new THREE.Clock();
   let elapsed = 0;
 
+  // Frame-time governor: if the device can't hold ~50 fps, step the render resolution down.
+  // Never steps back up, so it can't oscillate; the floor keeps the game readable.
+  // Judged on one-second windows by the median frame; two slow windows in a row are needed,
+  // so the shader-compile hitch when a day starts doesn't count.
+  const govFrames = [];
+  let govWindow = 0;
+  let govSlowWindows = 0;
+  function governResolution(frameDt) {
+    if (pixelRatio <= MIN_PIXEL_RATIO || document.hidden || frameDt > 0.5) return;
+    govFrames.push(frameDt);
+    govWindow += frameDt;
+    if (govWindow < 1.0 || govFrames.length < 8) return;
+    const sorted = govFrames.slice().sort((a, b) => a - b);
+    const median = sorted[sorted.length >> 1];
+    govFrames.length = 0;
+    govWindow = 0;
+    govSlowWindows = median > 1 / 50 ? govSlowWindows + 1 : 0;
+    if (govSlowWindows >= 2) {
+      govSlowWindows = 0;
+      pixelRatio = Math.max(MIN_PIXEL_RATIO, Math.round((pixelRatio - 0.15) * 100) / 100);
+      renderer.setPixelRatio(pixelRatio);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+  }
+
+  let idleSkip = false;
   function animate() {
     requestAnimationFrame(animate);
-    const rawDt = Math.min(clock.getDelta(), 0.05);
+    // Between days (start/end card up) only the camera idles: render at half rate to save battery.
+    if (!game.running && game.hitstop <= 0) {
+      idleSkip = !idleSkip;
+      if (idleSkip) return;
+    }
+    const frameDt = clock.getDelta();
+    const rawDt = Math.min(frameDt, 0.05);
+    if (game.running) governResolution(frameDt);
 
     if (game.hitstop > 0) {
       game.hitstop = Math.max(0, game.hitstop - rawDt);
