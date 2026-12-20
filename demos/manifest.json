@@ -103,5 +103,12 @@
     "title": "Arcade",
     "description": "A dim arcade room with one cabinet, drawn in WebGPU. On its tube runs the 1947 Cathode-Ray Tube Amusement Device: turn two knobs, fire a beam of light in an arc, and hit the paper aeroplanes stuck to the glass.",
     "path": "/demos/15/arcade/"
+  },
+  {
+    "number": 16,
+    "slug": "macro-bio-butcher",
+    "title": "Macro Bio-Butcher",
+    "description": "A cultured-meat diner rush. Grow beef in three dishes at once, toss any dish a germ lands on, then sear and serve. Read the meat by eye; the day lasts 25 seconds.",
+    "path": "/butcher/"
   }
 ]
