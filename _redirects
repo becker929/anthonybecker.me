@@ -86,11 +86,14 @@
 /arcade                    /demos/15/arcade/  301
 /arcade/                   /demos/15/arcade/  301
 
-# Isoshards Mini is demo 17, and is updated in place: see demos/_src/isoshards-mini/README.md
-/demos/17                  /isoshards-mini/  301
-/demos/17/                 /isoshards-mini/  301
-/demos/isoshards-mini      /isoshards-mini/  301
-/demos/isoshards-mini/     /isoshards-mini/  301
+# Honeycluster is demo 17, and is updated in place: see demos/_src/honeycluster/README.md
+# It was at /isoshards-mini/ for its first hour, on 2026-12-22.
+/demos/17                  /honeycluster/  301
+/demos/17/                 /honeycluster/  301
+/demos/honeycluster        /honeycluster/  301
+/demos/honeycluster/       /honeycluster/  301
+/isoshards-mini            /honeycluster/  301
+/isoshards-mini/           /honeycluster/  301
 
 # Apps live at /apps/<slug>/. Short paths for the three music machines.
 /onset                     /apps/onset/  301
