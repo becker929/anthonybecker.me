@@ -23,7 +23,7 @@ not_found_handling = "404-page"
 # one part of this system meant to be reachable with no password), so they
 # need their own entry or every card-battler demo silently falls back to
 # its fixed placeholder deck with no error anywhere.
-run_worker_first = ["/", "/studio-c33f3ea406426b41*", "/private/c33f3ea406426b41/*", "/api/battler-cards*", "/audio*", "/api/listen*", "/api/core/*", "/demos/10/core-library/c/*"]
+run_worker_first = ["/", "/studio-c33f3ea406426b41*", "/private/c33f3ea406426b41/*", "/api/battler-cards*", "/audio*", "/api/listen*", "/api/core/*", "/api/honeycluster/*", "/demos/10/core-library/c/*"]
 
 # Trading-card design system storage (see private/c33f3ea406426b41/cards/).
 [[d1_databases]]
@@ -31,6 +31,19 @@ binding = "CARD_DB"
 database_name = "anthonybecker-cards"
 database_id = "3a91dc29-87b6-4d32-8226-c77b1c290722"
 migrations_dir = "d1/migrations"
+
+# Games people play at /honeycluster/ (src/honeycluster.js). After changing
+# d1/honeycluster/: npx wrangler d1 migrations apply honeycluster-games --remote
+[[d1_databases]]
+binding = "GAMES_DB"
+database_name = "honeycluster-games"
+database_id = "9de91add-9906-4e7e-bbd6-9b4cde032fd1"
+migrations_dir = "d1/honeycluster"
+
+[[ratelimits]]
+name = "GAMES_LIMIT"
+namespace_id = "1701"
+simple = { limit = 120, period = 60 }
 
 # R2 bucket "anthonybecker-cards" still needs to be created — R2 must be
 # enabled for this account via the dashboard once (Cloudflare requires
