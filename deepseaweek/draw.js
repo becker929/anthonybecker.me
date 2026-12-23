@@ -940,6 +940,9 @@
     pen.text(str, x, y, { size, fill, weight: weight || 800 });
   }
 
+  // The picture of the duck, for the loading screen. It is small, and comes long before the art does.
+  const face = new Image(); face.src = 'card.jpg';
+
   KIT.game({
     world: [100, 190],
     camera: 'fixed',
@@ -947,6 +950,64 @@
     sharp: true,
     files: { art: 'art.bin' },
     sounds: { water: 'water.m4a', music: 'music.m4a', hit: 'hit.m4a', open: 'open.m4a', got: 'got.m4a', win: 'win.m4a', lose: 'lose.m4a', low: 'low.m4a', stroke: 'stroke.m4a' },
+
+    // While the art is read: the duck at a porthole, bubbles, and the glass tube filling up.
+    // `part` runs from 0 to 1. It is -1 when how much is left cannot be known.
+    loading(pen, f) {
+      const c = pen.ctx, v = pen.view, t = f.time, part = f.part, show = clamp(t / 0.4, 0, 1);
+      c.save();
+      c.fillStyle = grad(c, 0, v.top, 0, v.bottom, ['#2a9fd0', '#0f6a9c', '#06375a', '#03182c']); c.fillRect(v.left, v.top, v.right - v.left, v.bottom - v.top);
+      c.globalAlpha = show;
+      // light coming down through the sea
+      for (let k = 0; k < 5; k++) {
+        const x = 12 + k * 21 + Math.sin(t * 0.5 + k * 1.7) * 5, g = grad(c, 0, v.top, 0, v.top + 150, ['rgba(190,240,255,.16)', 'rgba(190,240,255,0)']);
+        c.fillStyle = g; c.beginPath(); c.moveTo(x - 3, v.top); c.lineTo(x + 5, v.top); c.lineTo(x - 14, v.top + 150); c.lineTo(x - 34, v.top + 150); c.closePath(); c.fill();
+      }
+      // bubbles going up
+      for (let k = 0; k < 26; k++) {
+        const sp = 9 + (k * 7) % 11, y = v.bottom + 6 - ((t * sp + k * 37) % (v.bottom - v.top + 12)), x = 50 + ((k * 53) % 100 - 50) * 1.15 + Math.sin(t * 1.3 + k) * 2.2, r = 0.5 + (k % 5) * 0.32;
+        c.strokeStyle = 'rgba(220,248,255,.55)'; c.lineWidth = 0.25; c.fillStyle = 'rgba(200,240,255,.12)';
+        c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); c.stroke();
+        c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(x - r * 0.35, y - r * 0.35, r * 0.2, 0, TAU); c.fill();
+      }
+      // the porthole
+      const px = 50, py = 78 + Math.sin(t * 1.1) * 1.2, pr = 29;
+      c.save(); c.beginPath(); c.arc(px, py, pr, 0, TAU); c.clip();
+      c.fillStyle = '#0b4f7a'; c.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+      if (face.complete && face.naturalWidth) {
+        // the square of the picture that holds its face, moving a little, as if seen through a window
+        const sq = face.naturalHeight, sx = Math.min(face.naturalWidth - sq, face.naturalWidth * 0.46), d = pr * 2.16;
+        c.drawImage(face, sx, 0, sq, sq, px - d / 2 + Math.sin(t * 0.7) * 1.2, py - d / 2 + Math.cos(t * 0.9) * 0.8, d, d);
+      }
+      const sheen = c.createRadialGradient(px - pr * 0.4, py - pr * 0.5, pr * 0.1, px, py, pr); sheen.addColorStop(0, 'rgba(255,255,255,.22)'); sheen.addColorStop(0.5, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,20,40,.45)');
+      c.fillStyle = sheen; c.fillRect(px - pr, py - pr, pr * 2, pr * 2);
+      c.restore();
+      goldRing(c, px, py, pr + 1.6, 4.2);
+      for (let k = 0; k < 12; k++) { // its bolts
+        const q = k / 12 * TAU + 0.26, bx = px + Math.cos(q) * (pr + 1.6), byy = py + Math.sin(q) * (pr + 1.6);
+        c.fillStyle = '#8a5a0c'; c.beginPath(); c.arc(bx, byy + 0.15, 0.85, 0, TAU); c.fill();
+        c.fillStyle = '#ffe9a0'; c.beginPath(); c.arc(bx - 0.15, byy - 0.15, 0.6, 0, TAU); c.fill();
+      }
+      // the tube
+      const gw = 62, gx = 50 - gw / 2, gy = 124, gh = 5.6, fw = part < 0 ? gw : Math.max(gh, gw * part);
+      c.fillStyle = 'rgba(3,22,38,.35)'; c.beginPath(); c.roundRect(gx - 0.6, gy - 0.1, gw + 1.2, gh + 1.4, gh / 2 + 0.6); c.fill();
+      c.fillStyle = 'rgba(4,30,50,.65)'; c.beginPath(); c.roundRect(gx, gy, gw, gh, gh / 2); c.fill();
+      c.save(); c.beginPath(); c.roundRect(gx, gy, fw, gh, gh / 2); c.clip();
+      if (part < 0) { // not known: a light goes to and fro
+        const mx = gx + gw * (0.5 + 0.42 * Math.sin(t * 2.2)), g = c.createRadialGradient(mx, gy + gh / 2, 0, mx, gy + gh / 2, 16); g.addColorStop(0, 'rgba(160,235,255,.95)'); g.addColorStop(1, 'rgba(160,235,255,0)');
+        c.fillStyle = g; c.fillRect(gx, gy, gw, gh);
+      } else {
+        c.fillStyle = grad(c, 0, gy, 0, gy + gh, ['#e6fdff', '#62dcff', '#1596d8']); c.fillRect(gx, gy, fw, gh);
+        c.fillStyle = 'rgba(255,255,255,.6)';
+        for (let k = 0; k < 8; k++) { const bx = gx + ((k * 17.3 + t * (4 + k % 3)) % gw), byy = gy + gh * (0.3 + 0.5 * ((k * 0.37) % 1)) + Math.sin(t * 2 + k) * 0.4; c.beginPath(); c.arc(bx, byy, 0.35 + 0.3 * (k % 3), 0, TAU); c.fill(); }
+        const tip = c.createRadialGradient(gx + fw - 1, gy + gh / 2, 0, gx + fw - 1, gy + gh / 2, 5); tip.addColorStop(0, 'rgba(255,255,255,.85)'); tip.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = tip; c.fillRect(gx + fw - 6, gy, 6, gh);
+      }
+      c.restore();
+      c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.roundRect(gx + 1.6, gy + 0.7, gw - 3.2, gh * 0.26, gh * 0.13); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 0.5; c.beginPath(); c.roundRect(gx, gy, gw, gh, gh / 2); c.stroke();
+      if (part >= 0) words(pen, c, Math.floor(part * 100) + '%', 50, gy + 13, 5.4, '#eafcff', 700);
+      c.restore();
+    },
 
     // What is heard, after each step
     hear(s, before, sound, F) {
