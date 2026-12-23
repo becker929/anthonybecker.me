@@ -26,6 +26,7 @@ page = page.replace(title, "  <title>Honeycluster</title>\n" + f'''  <meta name=
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="A marker drawing of a small base: a deck with six pieces of land joined by bridges.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="games" content="/api/honeycluster/games">
 ''')
 open(path, "w", encoding="utf-8").write(page)
 PY

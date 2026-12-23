@@ -17,6 +17,7 @@ import {
 import { handleAudioPage, handleAudioLatest, handleAudioLatestUpdate, handleAudioFile } from "./audio.js";
 import { handleListenSubmit, handleListenExport } from "./listen.js";
 import { handleCore } from "./core.js";
+import { handleGame } from "./honeycluster.js";
 
 export { CoreLibrary } from "./core.js";
 import { putBlob, getBlob } from "./blobs.js";
@@ -433,6 +434,11 @@ export default {
 
     if (path === "/api/listen/export" && request.method === "GET") {
       return handleListenExport(env);
+    }
+
+    // Honeycluster: games people played, sent by the page.
+    if (path === "/api/honeycluster/games" && request.method === "POST") {
+      return handleGame(request, env);
     }
 
     // Core Library (demos/10): Bluesky sign-in, the core store, core pages.
