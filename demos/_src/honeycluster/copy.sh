@@ -24,7 +24,7 @@ page = page.replace(title, "  <title>Honeycluster</title>\n" + f'''  <meta name=
   <meta property="og:image" content="https://anthonybecker.me/honeycluster/card.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="A marker drawing of a small base: a deck with six pieces of land joined by bridges.">
+  <meta property="og:image:alt" content="A marker drawing of a small base on one piece of land: ice, meadow, ridge, springs and craters, with clouds over the parts nobody has seen.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="games" content="/api/honeycluster/games">
 ''')
