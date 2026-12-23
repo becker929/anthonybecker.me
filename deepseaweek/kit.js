@@ -192,12 +192,55 @@
   // ---- files: a game may name files of its own, as `files: { name: 'file' }` ---------------------
   // Each is read whole before the game starts, and comes to draw as bytes in `f.files`.
   const files = {};
+  const got = { read: 0, of: 0, unknown: false }; // bytes read so far, of how many
   async function loadFiles() {
     await Promise.all(Object.entries(def.files || {}).map(async ([name, file]) => {
       const r = await fetch(where(file));
       if (!r.ok) throw new Error(`${file} did not load: ${r.status}`);
-      files[name] = await r.arrayBuffer();
+      const size = +r.headers.get('Content-Length') || 0;
+      // A file sent squeezed gives its squeezed size, so how far along it is cannot be known
+      if (!size || r.headers.get('Content-Encoding') || !r.body) { got.unknown = true; files[name] = await r.arrayBuffer(); return; }
+      got.of += size;
+      let out = new Uint8Array(size), at = 0;
+      for (const reader = r.body.getReader(); ;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (at + value.length > out.length) { const more = new Uint8Array(Math.max(out.length * 2, at + value.length)); more.set(out.subarray(0, at)); out = more; }
+        out.set(value, at); at += value.length; got.read += value.length;
+      }
+      files[name] = at === out.length ? out.buffer : out.slice(0, at).buffer;
     }));
+  }
+
+  // ---- while the files are read ------------------------------------------------------------------
+  // A game may draw this screen itself: `loading(pen, { part, time })`. `part` runs from 0 to 1, or is -1
+  // when the size is not known. With none, the kit draws a plain bar. Nothing is drawn for the first
+  // quarter of a second, so a page whose files are already kept by the browser does not flash.
+  let waitFrame = 0;
+  function waitScreen() {
+    const t0 = performance.now();
+    const tick = (ts) => {
+      waitFrame = requestAnimationFrame(tick);
+      const time = (ts - t0) / 1000;
+      if (time < 0.25) return;
+      resize();
+      const sc = Math.min(W / def.world[0], H / def.world[1]);
+      T = base = now = { s: sc, ox: (W - def.world[0] * sc) / 2, oy: (H - def.world[1] * sc) / 2 };
+      ctx.setTransform(dpr * sc, 0, 0, dpr * sc, dpr * T.ox, dpr * T.oy);
+      targets = []; words = [];
+      const part = got.unknown || !got.of ? -1 : Math.min(1, got.read / got.of);
+      if (def.loading) def.loading(pen, { part, time: time - 0.25, world: def.world });
+      else {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#111'; ctx.fillRect(0, 0, W, H);
+        const w = Math.min(240, W * 0.6), x = (W - w) / 2, y = H / 2 - 3;
+        ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(x, y, w, 6);
+        ctx.fillStyle = '#fff';
+        if (part < 0) ctx.fillRect(x + (w - 40) * (0.5 + 0.5 * Math.sin(time * 3)), y, 40, 6); else ctx.fillRect(x, y, w * part, 6);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    waitFrame = requestAnimationFrame(tick);
   }
 
   // ---- sound: the game names its files, and says when to play them ------------------------------
@@ -452,6 +495,7 @@
   }
 
   function fail(e) {
+    cancelAnimationFrame(waitFrame);
     const box = document.getElementById('kit-error');
     if (box) { box.textContent = 'This page has a problem: ' + (e && e.message ? e.message : e); box.style.display = 'block'; }
     KIT.error = String(e && e.message ? e.message : e);
@@ -464,9 +508,11 @@
       ctx = canvas.getContext('2d');
       deepLayer();
       sound.load();
+      waitScreen();
       await loadFiles();
       call = await loadRules();
       info = JSON.parse(call('info'));
+      cancelAnimationFrame(waitFrame);
       const asked = opt.seed !== undefined || opt.scene !== undefined || opt.fresh;
       if (asked || !comeBack()) {
         newGame(opt.seed !== undefined ? +opt.seed : (Math.random() * 4294967296) >>> 0, opt.scene);
@@ -570,6 +616,7 @@
     get sounds() { return sound.loaded; },
     /** Each file the game named, and how many bytes it has. */
     get files() { return Object.fromEntries(Object.entries(files).map(([k, v]) => [k, v.byteLength])); },
+    get loading() { return { read: got.read, of: got.of, unknown: got.unknown }; },
     tape,
     save: saveNow,
     send,
