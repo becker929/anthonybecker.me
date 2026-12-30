@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arcade Watch desk sketch: the loop</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--paper:#e8eee9;--ink:#17191c;--union:#2244aa;color-scheme:light}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:500 17px/1.4 Georgia,serif}
+main{max-width:640px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 32px;display:flex;flex-direction:column;gap:14px}
+video{width:100%;aspect-ratio:1;border-radius:10px;background:#bfc2bb;display:block}
+.row{display:flex;gap:10px}
+.row>*{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;font:700 16px/1 "Arial Narrow",Arial,sans-serif;letter-spacing:.03em;text-transform:uppercase;text-decoration:none;
+  color:#fff;background:var(--union);border:0;border-radius:6px;padding:15px 12px;cursor:pointer}
+.row a.second{background:transparent;color:var(--union);box-shadow:inset 0 0 0 2px var(--union)}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+p{margin:0;color:#5b6660;font-size:15px}
+a.back{color:var(--union);font-size:15px}
+</style>
+</head>
+<body>
+<main>
+<video src="/audio/video/arcade-watch/loop-1.mp4" autoplay loop muted playsinline controls></video>
+<div class="row">
+  <button id="share" type="button"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share</button>
+  <a class="second" href="/audio/video/arcade-watch/loop-1.mp4" download="arcade-watch-loop.mp4"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Save</a>
+</div>
+<p id="note">20 seconds, square, 1080 pixels, no sound. It loops without a seam.</p>
+<a class="back" href="/apps/arcade-watch/">Open the sketch</a>
+</main>
+<script>
+const SRC = '/audio/video/arcade-watch/loop-1.mp4', note = document.getElementById('note'), btn = document.getElementById('share');
+const file = fetch(SRC).then(r => r.blob()).then(b => new File([b], 'arcade-watch-loop.mp4', { type: 'video/mp4' }));   // fetched ahead, so the share sheet opens on the tap
+btn.addEventListener('click', async () => {
+  try {
+    const f = await file;
+    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f] });
+    else note.textContent = 'This browser cannot share a file. Use Save instead.';
+  } catch (e) { if (e.name !== 'AbortError') note.textContent = 'Sharing did not start. Use Save instead.'; }
+});
+</script>
+</body>
+</html>
