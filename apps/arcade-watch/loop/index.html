@@ -21,16 +21,16 @@ a.back{color:var(--union);font-size:15px}
 </head>
 <body>
 <main>
-<video src="/audio/video/arcade-watch/loop-1.mp4" autoplay loop muted playsinline controls></video>
+<video src="/audio/video/arcade-watch/loop-2.mp4" autoplay loop muted playsinline controls></video>
 <div class="row">
   <button id="share" type="button"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Share</button>
-  <a class="second" href="/audio/video/arcade-watch/loop-1.mp4" download="arcade-watch-loop.mp4"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Save</a>
+  <a class="second" href="/audio/video/arcade-watch/loop-2.mp4" download="arcade-watch-loop.mp4"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Save</a>
 </div>
 <p id="note">20 seconds, square, 1080 pixels, no sound. It loops without a seam.</p>
 <a class="back" href="/apps/arcade-watch/">Open the sketch</a>
 </main>
 <script>
-const SRC = '/audio/video/arcade-watch/loop-1.mp4', note = document.getElementById('note'), btn = document.getElementById('share');
+const SRC = '/audio/video/arcade-watch/loop-2.mp4', note = document.getElementById('note'), btn = document.getElementById('share');
 const file = fetch(SRC).then(r => r.blob()).then(b => new File([b], 'arcade-watch-loop.mp4', { type: 'video/mp4' }));   // fetched ahead, so the share sheet opens on the tap
 btn.addEventListener('click', async () => {
   try {
