@@ -19,9 +19,9 @@
 
   // Camera views: where it looks, and from which angle and distance.
   const VIEWS = {
-    desk: { label: 'Desk', target: [8, 22, -14], az: .1, el: .1, dist: 134 },
-    screen: { label: 'Screen', target: [0, 12, -10], az: 0, el: .06, dist: 52 },
-    shelf: { label: 'Shelf', target: [9, 41, -38], az: .06, el: .03, dist: 75 }
+    desk: { label: 'Desk', target: [8, 22, -14], az: .1, el: .1, dist: 134, width: 60 },
+    screen: { label: 'Screen', target: [0, 12, -10], az: 0, el: .06, dist: 52, width: 37 },
+    shelf: { label: 'Shelf', target: [9, 41, -38], az: .06, el: .03, dist: 75, width: 46 }
   };
   // Books standing on the shelf, left to right: [title, thickness, height, cover colour, ink colour].
   const BOOKS = [
@@ -305,7 +305,7 @@
   };
 
   function Sketch(props) {
-    const ref = React.useRef(null);
+    const ref = React.useRef(null), pickRef = React.useRef(null);
     const [view, setView] = React.useState('desk'), [playing, setPlaying] = React.useState(!reduced), [failed, setFailed] = React.useState(false);
     const ctl = React.useRef({ view: 'desk', playing: !reduced, nudge: 0 });
     ctl.current.view = view; ctl.current.playing = playing;
@@ -314,7 +314,7 @@
       try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { setFailed(true); return; }
       renderer.physicallyCorrectLights = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .74;
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // the sun's shadows never change: draw them once
-      const small = canvas.parentElement.getBoundingClientRect().width < 560;
+      const small = canvas.clientWidth < 560;
       const S = buildScene(props.api, renderer, small), run = props.api.run();
       if (reduced) run.settle();
       S.scene.updateMatrixWorld(true); S.scene.traverse(o => { o.matrixAutoUpdate = false; }); S.scene.autoUpdate = false;   // nothing in the room moves
@@ -330,10 +330,10 @@
       // quality tiers, best first: [pixel ratio cap, ambient occlusion, bloom]
       const tiers = [[2, true, true], [1.5, true, true], [1.5, false, true], [1.25, false, false], [1, false, false]]; let tier = small ? 1 : 0;
       const cur = Object.assign({}, VIEWS.desk, { target: VIEWS.desk.target.slice() });
-      const wide = () => S.camera.aspect < 1.2 ? 1.14 : 1;                // step back a little on a tall phone screen
+      const fit = v => Math.max(v.dist, v.width / (2 * Math.tan(S.camera.fov * Math.PI / 360) * S.camera.aspect));   // step back on a tall screen
       const size = () => {
-        const w = canvas.parentElement.getBoundingClientRect().width, hgt = Math.round(w / (w < 560 ? .9 : 1.4)), q = tiers[tier], pr = Math.min(q[0], window.devicePixelRatio || 1);
-        renderer.setPixelRatio(pr); renderer.setSize(w, hgt, false); composer.setPixelRatio(pr); composer.setSize(w, hgt); canvas.style.height = hgt + 'px';
+        const w = canvas.clientWidth, hgt = canvas.clientHeight, q = tiers[tier], pr = Math.min(q[0], window.devicePixelRatio || 1);
+        renderer.setPixelRatio(pr); renderer.setSize(w, hgt, false); composer.setPixelRatio(pr); composer.setSize(w, hgt);
         fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (hgt * pr)); ao.enabled = q[1]; plain.enabled = !q[1]; bloom.enabled = q[2];
         // ambient occlusion at half resolution: its normal, occlusion and blur buffers are a quarter of the pixels
         const hw = Math.max(2, Math.round(w * pr / 2)), hh = Math.max(2, Math.round(hgt * pr / 2));
@@ -341,13 +341,13 @@
         dirty = true;
         S.camera.aspect = w / hgt; S.camera.updateProjectionMatrix();
       };
-      let dirty = true; size();
+      let dirty = true; size(); cur.dist = fit(VIEWS.desk);
       let raf = 0, alive = true, last = 0, visible = !('IntersectionObserver' in window), drag = null, clock = 0, cost = 0, frames = 0, tick = 0;
       const paintScreen = () => { props.api.draw(S.dctx, run.state()); S.screenTex.needsUpdate = true; };
       const moveCamera = () => {                                      // ease towards the chosen view; says whether the camera moved
         const goal = VIEWS[C.view], k = .1, was = [cur.az, cur.el, cur.dist, cur.target[0], cur.target[1], cur.target[2]];
         for (let i = 0; i < 3; i++) cur.target[i] += (goal.target[i] - cur.target[i]) * k;
-        cur.az += (goal.az + C.nudge - cur.az) * k; cur.el += (goal.el - cur.el) * k; cur.dist += (goal.dist * wide() - cur.dist) * k;
+        cur.az += (goal.az + C.nudge - cur.az) * k; cur.el += (goal.el - cur.el) * k; cur.dist += (fit(goal) - cur.dist) * k;
         const now = [cur.az, cur.el, cur.dist, cur.target[0], cur.target[1], cur.target[2]]; let moved = false;
         for (let i = 0; i < 6; i++) if (Math.abs(now[i] - was[i]) > (i < 2 ? 2e-4 : 2e-2)) moved = true;
         S.camera.position.set(cur.target[0] + cur.dist * Math.sin(cur.az) * Math.cos(cur.el), cur.target[1] + cur.dist * Math.sin(cur.el), cur.target[2] + cur.dist * Math.cos(cur.az) * Math.cos(cur.el));
@@ -375,26 +375,40 @@
         raf = requestAnimationFrame(loop);
       };
       render(); raf = requestAnimationFrame(loop);
-      const down = e => { drag = { x: e.clientX, n: C.nudge }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; };
-      const move = e => { if (drag) C.nudge = Math.max(-.7, Math.min(.7, drag.n - (e.clientX - drag.x) / canvas.getBoundingClientRect().width * 1.6)); };
-      const up = () => { drag = null; canvas.style.cursor = 'grab'; };
+      const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hit = new THREE.Vector3();
+      const box = (a, b) => new THREE.Box3(new THREE.Vector3(a[0], a[1], a[2]), new THREE.Vector3(b[0], b[1], b[2]));
+      const PLACES = { shelf: box([-26, 25, -46], [42, 56, -29]), screen: box([-18, 0, -24], [18, 25, 6]) };
+      const under = e => {                                            // which view a point on the picture leads to
+        const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(ndc, S.camera);
+        const found = Object.keys(PLACES).find(k => ray.ray.intersectBox(PLACES[k], hit));
+        return found && found !== C.view ? found : 'desk';
+      };
+      const down = e => { drag = { x: e.clientX, y: e.clientY, n: C.nudge, far: false }; canvas.setPointerCapture(e.pointerId); };
+      const move = e => {
+        if (!drag) { canvas.style.cursor = under(e) !== C.view ? 'pointer' : 'grab'; return; }
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) { drag.far = true; canvas.style.cursor = 'grabbing'; }
+        if (drag.far) C.nudge = Math.max(-.7, Math.min(.7, drag.n - (e.clientX - drag.x) / canvas.clientWidth * 1.6));
+      };
+      const up = e => { if (drag && !drag.far && e.type === 'pointerup') { const v = under(e); if (v !== C.view) pickRef.current(v); } drag = null; canvas.style.cursor = 'grab'; };
       canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
       window.addEventListener('resize', size);
       const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { visible = es[0].isIntersecting; }, { threshold: .15 }) : null; if (io) io.observe(canvas);
       // handy for checking single frames: jump the camera straight to a view
-      window.ArcadeSketch = { run: run, render: render, ctl: C, jump: v => { C.view = v; const g = VIEWS[v]; cur.target = g.target.slice(); cur.az = g.az; cur.el = g.el; cur.dist = g.dist * wide(); } };
+      window.ArcadeSketch = { run: run, render: render, ctl: C, jump: v => { C.view = v; const g = VIEWS[v]; cur.target = g.target.slice(); cur.az = g.az; cur.el = g.el; cur.dist = fit(g); } };
       return () => { alive = false; cancelAnimationFrame(raf); window.removeEventListener('resize', size); if (io) io.disconnect(); renderer.dispose();
         canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); };
     }, []);
     const pick = v => { ctl.current.nudge = 0; setView(v); };
-    return h('section', { className: 'proto', id: 'sketch' },
-      h('div', { className: 'head' },
-        h('div', { className: 'views', role: 'group', 'aria-label': 'Camera view' }, Object.keys(VIEWS).map(v => h('button', { key: v, type: 'button', 'aria-pressed': view === v, onClick: () => pick(v) }, VIEWS[v].label))),
-        h('button', { type: 'button', onClick: () => setPlaying(p => !p) }, playing ? 'Pause' : 'Play')),
-      h('div', { className: 'stage' }, h('canvas', { ref: ref, role: 'img', 'aria-label': 'A white laptop on a glossy yellow desk in low window light. Above it, a wooden shelf holds a trailing plant, a framed print, six books, a camera and a mug of pencils. The laptop screen shows a party plot whose rays form a portrait.' })),
-      failed ? h('p', null, 'This browser could not start 3D drawing, so the scene is not shown.') : null,
-      h('p', null, 'Low sun comes through a window on the left, and its bars fall across the wall. The laptop has real keys with legends, a glass screen that catches the window, and a breathing sleep light.'),
-      h('p', { className: 'verdict' }, 'If it runs slowly, the scene lowers its own resolution and drops the soft creased shadows first.'));
+    pickRef.current = pick;
+    const back = view === 'desk'
+      ? h('a', { className: 'chip back', href: '/' }, '\u2190 Back')
+      : h('button', { type: 'button', className: 'chip back', onClick: () => pick('desk') }, '\u2190 Back');
+    return h(React.Fragment, null,
+      h('canvas', { ref: ref, role: 'img', 'aria-label': 'A white laptop on a glossy yellow desk in low window light. Above it, a wooden shelf holds a trailing plant, a framed print, six books, a camera and a mug of pencils. The laptop screen shows a party plot whose rays form a portrait.' }),
+      back,
+      h('div', { className: 'views', role: 'group', 'aria-label': 'Camera view' }, Object.keys(VIEWS).map(v => h('button', { key: v, type: 'button', className: 'chip', 'aria-pressed': view === v, onClick: () => pick(v) }, VIEWS[v].label))),
+      h('button', { type: 'button', className: 'chip play', onClick: () => setPlaying(p => !p) }, playing ? 'Pause' : 'Play'),
+      failed ? h('p', { className: 'note' }, 'This browser could not start 3D drawing, so the scene is not shown.') : null);
   }
 
   // Canvas text needs the web fonts first; give them a moment, then draw either way.
