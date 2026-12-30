@@ -103,6 +103,13 @@
     });
   }
   function pageTexture() { const t = canvasTexture(64, 256, (ctx, w, hgt) => { const r = rng(3); ctx.fillStyle = '#efe5cc'; ctx.fillRect(0, 0, w, hgt); for (let x = 0; x < w; x++) { ctx.fillStyle = 'rgba(120,95,50,' + (.04 + r() * .2) + ')'; ctx.fillRect(x, 0, 1, hgt); } }); return t; }
+  // Photographed surfaces (tex/*.jpg, made with an image model, loaded before the scene is built). Each tile is mirrored as it
+  // repeats, so its edges always meet. If a picture did not load, the painted texture given as `spare` stands in.
+  const PHOTOS = {};
+  function photo(name, rx, ry, spare, linear) {
+    const img = PHOTOS[name]; if (!img) return spare ? spare() : null;
+    const t = new THREE.Texture(img); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (!linear) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t;   // `linear` also suits colours meant to match this file's plain hex colours, which are used as they are
+  }
   function woodTexture() {
     return canvasTexture(1024, 256, (ctx, w, hgt) => {
       const r = rng(7), g = ctx.createLinearGradient(0, 0, 0, hgt); g.addColorStop(0, '#a87644'); g.addColorStop(.5, '#96673a'); g.addColorStop(1, '#a5733f'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, hgt);
@@ -135,7 +142,7 @@
   function environment(renderer) {                                    // the room, baked for ambient light and reflections
     const room = new THREE.Scene(), bright = (c, k) => { const m = new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }); m.color.multiplyScalar(k); return m; };
     room.add(new THREE.Mesh(new THREE.BoxGeometry(200, 120, 200), new THREE.MeshBasicMaterial({ color: '#5d5b57', side: THREE.BackSide })));
-    [[-99, 18, 34, 46, 64], [-99, 18, -22, 46, 64]].forEach(p => { const win = new THREE.Mesh(new THREE.PlaneGeometry(p[3], p[4]), bright('#fff1dc', 6.5)); win.position.set(p[0], p[1], p[2]); win.rotation.y = Math.PI / 2; room.add(win); });   // two window panes on the left
+    [[-99, 18, 34, 46, 64], [-99, 18, -22, 46, 64]].forEach(p => { const win = new THREE.Mesh(new THREE.PlaneGeometry(p[3], p[4]), bright('#fff1dc', 5)); win.position.set(p[0], p[1], p[2]); win.rotation.y = Math.PI / 2; room.add(win); });   // two window panes on the left
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), bright('#f2f0ea', 1.1)); ceil.position.y = 59; ceil.rotation.x = Math.PI / 2; room.add(ceil);
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), bright('#c29a34', .8)); floor.position.y = -20; floor.rotation.x = -Math.PI / 2; room.add(floor);   // bounce off the yellow desk
     const back = new THREE.Mesh(new THREE.PlaneGeometry(200, 120), bright('#d8d6cf', .7)); back.position.z = -99; room.add(back);
@@ -143,7 +150,7 @@
     const pm = new THREE.PMREMGenerator(renderer), tex = pm.fromScene(room, .04).texture; pm.dispose(); return tex;
   }
   function sunThroughWindow(scene, mapSize) {
-    const target = new THREE.Vector3().fromArray(SUN_TARGET), sun = new THREE.DirectionalLight('#ffe6c0', 2.2);
+    const target = new THREE.Vector3().fromArray(SUN_TARGET), sun = new THREE.DirectionalLight('#ffe2b8', 1.7);
     sun.position.copy(target).addScaledVector(SUN_DIR, 200); sun.target.position.copy(target); scene.add(sun.target); sun.castShadow = true;
     sun.shadow.mapSize.set(mapSize, mapSize); Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 20, far: 340 }); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; sun.shadow.radius = 2.5; scene.add(sun);
     // The window: unseen, far up the light's path. Its wall blocks the sun outside the opening, and its bars shadow the room.
@@ -195,13 +202,13 @@
   }
 
   function buildShelf(scene) {
-    const grain = woodTexture(), wood = std('#ffffff', .5, { map: grain, bumpMap: grain, bumpScale: .03 }), iron = std('#232323', .45, { metalness: .8 });
+    const grain = photo('wood', .028, .028, woodTexture), wood = std('#ffffff', .5, { map: grain, bumpMap: grain, bumpScale: .03 }), iron = std('#232323', .45, { metalness: .8 });
     mesh(slab(60, 1.6, 15, .35, .12), wood, 8, SHELF_Y - 1.6, SHELF_Z, scene);
     [-14, 30].forEach(x => { mesh(new THREE.BoxGeometry(1, 9, .5), iron, x, SHELF_Y - 6, -45.6, scene); mesh(new THREE.BoxGeometry(1, .5, 12.5), iron, x, SHELF_Y - 1.86, -39.6, scene);
       const brace = mesh(new THREE.BoxGeometry(.7, .4, 10.6), iron, x, SHELF_Y - 5.6, -41.8, scene); brace.rotation.x = -.72; });
 
     // books: a page block between two boards and a spine
-    const cloth = noiseTexture(128, 90, 165, 11, 3, 5), edges = pageTexture(), pages = std('#ffffff', .95, { map: edges }); let x = 1;
+    const cloth = photo('bookcloth', 1.5, 2.5, () => noiseTexture(128, 90, 165, 11, 3, 5), true), edges = pageTexture(), pages = std('#ffffff', .95, { map: edges }); let x = 1;
     BOOKS.forEach((b, i) => {
       const th = b[1], hgt = b[2], deep = 13.6 - (i % 3) * .7, cover = std(b[3], .78, { bumpMap: cloth, bumpScale: .012 }), book = new THREE.Group();
       const spine = std('#ffffff', .72, { map: spineTexture(b[0], th, b[3], b[4]), bumpMap: cloth, bumpScale: .008 }), board = Math.min(.16, th * .16);
@@ -245,7 +252,7 @@
 
   function buildPlant(scene) {
     const r = rng(42), plant = new THREE.Group(); plant.position.set(-14, SHELF_Y, SHELF_Z + .5); scene.add(plant);
-    const clay = std('#b3613a', .9, { bumpMap: noiseTexture(128, 80, 180, 9, 4, 2, 1), bumpScale: .04 });
+    const earth = photo('terracotta', 3, 1, null, true), clay = std(earth ? '#c9a08a' : '#b3613a', .9, { map: earth, bumpMap: earth || noiseTexture(128, 80, 180, 9, 4, 2, 1), bumpScale: .04 });
     const pot = [[0, 0], [3.0, 0], [3.15, .25], [4.15, 6.0], [4.6, 6.1], [4.65, 7.1], [4.2, 7.15], [4.05, 6.4], [3.9, 6.4], [3.0, .7], [0, .7]].map(p => new THREE.Vector2(p[0], p[1]));
     mesh(new THREE.LatheGeometry(pot, 48), clay, 0, .5, 0, plant);
     mesh(new THREE.LatheGeometry([[0, 0], [4.6, 0], [5.0, .5], [4.8, .55], [4.4, .3], [0, .3]].map(p => new THREE.Vector2(p[0], p[1])), 48), clay, 0, 0, 0, plant);   // saucer
@@ -350,7 +357,7 @@
     });
 
     // ----- the library, to the right -----
-    const LW = 150, LH = 96, DEEP = 13, RISE = 22.6, grain = woodTexture(), wood = std('#ffffff', .55, { map: grain, bumpMap: grain, bumpScale: .03 });
+    const LW = 150, LH = 96, DEEP = 13, RISE = 22.6, grain = photo('wood', 4, .35, woodTexture), wood = std('#ffffff', .55, { map: grain, bumpMap: grain, bumpScale: .03 });
     for (let i = 1; i <= 5; i++) mesh(new THREE.BoxGeometry(LW + 1.4, 1.4, DEEP), wood, 4 + LW / 2, i * RISE - .7, WALL + DEEP / 2, library);
     for (let i = 0; i <= 3; i++) mesh(new THREE.BoxGeometry(1.4, 5 * RISE, DEEP), wood, 4 + i * 50, 2.5 * RISE, WALL + DEEP / 2, library);
     const SPINES = ['#6b2a22', '#2f4a45', '#34496f', '#7a5a2e', '#3a3a3e', '#8a7a5a', '#b9ad8c', '#4a2f3a', '#56683f', '#a04a2a', '#c8bfa6', '#243447'], rows = [];
@@ -362,7 +369,7 @@
         rows.push([x + th / 2 + (lean ? 1.2 : 0), row * RISE + hgt / 2, WALL + DEEP - .3 - deep / 2 - r() * .7, th, hgt, deep, lean, SPINES[(r() * SPINES.length) | 0], .42 + r() * .2]); x += th + .06;
       }
     }
-    const books = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#ffffff', .8, { bumpMap: noiseTexture(128, 90, 165, 12, 1, 1), bumpScale: .01 }), rows.length), d = new THREE.Object3D(), col = new THREE.Color();
+    const books = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#ffffff', .8, { bumpMap: photo('bookcloth', .6, 1.6, () => noiseTexture(128, 90, 165, 12, 1, 1), true), bumpScale: .012 }), rows.length), d = new THREE.Object3D(), col = new THREE.Color();
     rows.forEach((b, i) => { d.position.set(b[0], b[1], b[2]); d.rotation.set(0, 0, b[6]); d.scale.set(b[3], b[4], b[5]); d.updateMatrix(); books.setMatrixAt(i, d.matrix); books.setColorAt(i, col.set(b[7]).multiplyScalar(b[8])); });
     books.instanceColor.needsUpdate = true; books.castShadow = books.receiveShadow = true; books.frustumCulled = false; library.add(books);
 
@@ -432,8 +439,8 @@
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#bfc2bb'); scene.environment = environment(renderer);
     sunThroughWindow(scene, small ? 2048 : 4096);
     const speck = noiseTexture(256, 205, 255, 21, 30, 16, .6);
-    const desk = mesh(new THREE.PlaneGeometry(700, 220), phys('#d79a12', .4, { clearcoat: .35, clearcoatRoughness: .25, roughnessMap: speck, map: (() => { const t = noiseTexture(256, 232, 255, 8, 24, 12, .4); t.encoding = THREE.sRGBEncoding; return t; })(), envMapIntensity: .5 }), 0, 0, 0, scene, false); desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true;
-    const wall = mesh(new THREE.PlaneGeometry(700, 220), std('#d6d3c8', .92, { bumpMap: noiseTexture(256, 60, 200, 4, 14, 8, 1.2), bumpScale: .06 }), 0, 100, -46, scene, false); wall.receiveShadow = true;
+    const desk = mesh(new THREE.PlaneGeometry(700, 220), phys(PHOTOS.desk ? '#fff6b4' : '#d79a12', .46, { clearcoat: .3, clearcoatRoughness: .3, roughnessMap: speck, map: photo('desk', 7.8, 2.45, () => { const t = noiseTexture(256, 232, 255, 8, 24, 12, .4); t.encoding = THREE.sRGBEncoding; return t; }, true), bumpMap: photo('desk', 7.8, 2.45, null, true), bumpScale: .02, envMapIntensity: .4 }), 0, 0, 0, scene, false); desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true;
+    const wall = mesh(new THREE.PlaneGeometry(700, 220), std(PHOTOS.plaster ? '#dcd8cb' : '#d6d3c8', .94, { map: photo('plaster', 6, 1.9), bumpMap: noiseTexture(256, 60, 200, 4, 23, 8, 1.2), bumpScale: .06 }), 0, 100, -46, scene, false); wall.receiveShadow = true;
     const lap = buildLaptop(scene, api, small); buildShelf(scene); buildPlant(scene); const sides = buildSides(scene);
     return Object.assign({ scene: scene, camera: new THREE.PerspectiveCamera(30, 1, 12, 640), sides: sides }, lap);
   }
@@ -448,6 +455,7 @@
       'void main(){',
       '  vec3 c = pow(max(texture2D(tDiffuse, vUv).rgb, 0.0), vec3(1.0 / 2.2));',
       '  c = mix(c, c * c * (3.0 - 2.0 * c), 0.32);',
+      '  c -= 0.42 * max(c - 0.62, 0.0);',                               // hold the highlights down: sunlit walls and paper stay off white
       '  float l = dot(c, vec3(0.299, 0.587, 0.114));',
       '  c += vec3(-0.012, 0.0, 0.016) * (1.0 - l) + vec3(0.014, 0.005, -0.012) * l;',
       '  vec2 d = vUv - 0.5; c *= mix(0.66, 1.0, smoothstep(0.86, 0.22, length(d * vec2(1.0, 1.12))));',
@@ -464,7 +472,7 @@
     React.useEffect(() => {
       const canvas = ref.current, C = ctl.current; let renderer;
       try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) { setFailed(true); return; }
-      renderer.physicallyCorrectLights = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .74;
+      renderer.physicallyCorrectLights = true; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .7;
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;   // the sun's shadows never change: draw them once
       const small = canvas.clientWidth < 560;
       const S = buildScene(props.api, renderer, small), run = props.api.run();
@@ -568,7 +576,8 @@
   // Canvas text needs the web fonts first; give them a moment, then draw either way.
   const fonts = ['700 20px "Archivo Narrow"', '600 20px "Archivo Narrow"', '400 15px "Courier Prime"', '700 15px "Courier Prime"', '500 20px "EB Garamond"', '700 20px "EB Garamond"'];
   const loaded = document.fonts && document.fonts.load ? Promise.all(fonts.map(f => document.fonts.load(f))).catch(() => { }) : Promise.resolve();
-  Promise.all([fetch('rays.json').then(r => r.json()), Promise.race([loaded, new Promise(r => setTimeout(r, 1500))])]).then(res => {
+  const pictures = Promise.all(['wood', 'plaster', 'desk', 'terracotta', 'bookcloth'].map(n => new Promise(done => { const img = new Image(); img.onload = () => { PHOTOS[n] = img; done(); }; img.onerror = done; img.src = 'tex/' + n + '.jpg'; })));
+  Promise.all([fetch('rays.json').then(r => r.json()), Promise.race([loaded, new Promise(r => setTimeout(r, 1500))]), Promise.race([pictures, new Promise(r => setTimeout(r, 4000))])]).then(res => {
     ReactDOM.createRoot(document.getElementById('app')).render(h(Sketch, { api: window.ArcadeWatch(res[0]) }));
   }).catch(() => { document.getElementById('app').textContent = 'The ray data did not load. Reload the page to try again.'; });
 })();

@@ -53,7 +53,7 @@ window.ArcadeWatch = function (D) {
   ];
   const NP = PARTY.length;
   const partyOf = D.caucus.map(c => c.party), name = D.caucus.map(c => c.name + ' caucus');
-  const voters = D.caucus.map((c, f) => f).filter(f => partyOf[f] < NP);   // the Independents (the backdrop) stay seated and out of the news
+  const voters = D.caucus.map((c, f) => f);                         // every caucus takes part, the Independents (the backdrop) too: they have no party, so they borrow a corner
 
   // ----- geometry: where each branch and member sits in the portrait, and each member's offset inside its caucus's cluster -----
   const hStag = new Float32Array(NH), hPhase = new Float32Array(NH), hEx = new Float32Array(NH), hEy = new Float32Array(NH), bx = new Float32Array(NH), by = new Float32Array(NH);
@@ -182,30 +182,39 @@ window.ArcadeWatch = function (D) {
       hotUntil: new Array(NF).fill(0), gh: new Float32Array(NH).fill(1), gT: new Float32Array(NH).fill(1), fT: new Array(NF).fill(1), rebel: new Uint8Array(NH), party: partyOf.slice(),
       sq: [[-470, -190], [480, -200], [-500, 60], [490, 40], [-440, 240]], off: D.caucus.map(newOff) };
     w.sqT = w.sq.map(p => p.slice()); w.lump = D.caucus.map((c, f) => { const s = w.sq[Math.min(c.party, NP - 1)]; return [s[0] + w.off[f][0], s[1] + w.off[f][1]]; });
+    // Whose turn: the longer a caucus has sat still, the likelier it is picked next, so over a cycle nearly every part of the face moves.
+    const last = new Float32Array(NF); for (let f = 0; f < NF; f++) last[f] = -R() * 12;
+    const turn = arr => { let sum = 0; const wt = arr.map(f => { const v = Math.pow(w.t - last[f] + .3, 1.6); sum += v; return v; }); let x = R() * sum; for (let i = 0; i < arr.length; i++) { x -= wt[i]; if (x <= 0) return arr[i]; } return arr[arr.length - 1]; };
+    const corner = f => partyOf[f] < NP ? partyOf[f] : pick(NP);
     const retarget = () => { for (let i = 0; i < NH; i++) w.gT[i] = w.fT[hubs[i][3]] ^ w.rebel[i]; };
     const list = names => names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
     const away = () => voters.filter(f => !w.fT[f]), seated = () => voters.filter(f => w.fT[f]);
     const isSplit = f => { for (let i = 0; i < NH; i++) if (hubs[i][3] === f && w.rebel[i]) return true; return false; };
-    const heal = f => { for (let i = 0; i < NH; i++) if (hubs[i][3] === f) w.rebel[i] = 0; };
-    const walkOut = (f, p) => { w.fT[f] = 0; heal(f); w.party[f] = p; w.off[f] = newOff(); };
+    const heal = f => { for (let i = 0; i < NH; i++) if (hubs[i][3] === f) w.rebel[i] = 0; last[f] = w.t; };
+    const walkOut = (f, p) => { w.fT[f] = 0; heal(f); w.party[f] = p; w.off[f] = newOff(); last[f] = w.t; };
     function event() {
       const k = R(), out = away(), inn = seated(); let hot = [];
-      const comeBack = () => { const f = out[pick(out.length)]; w.fT[f] = 1; hot = [f]; w.head = 'The ' + name[f] + ' takes its seats again.'; };
+      const comeBack = () => { const f = turn(out); w.fT[f] = 1; last[f] = w.t; hot = [f]; w.head = 'The ' + name[f] + ' takes its seats again.'; };
       if (k < .34) {
         if (out.length && (out.length >= MAX_AWAY || R() < (out.length > AWAY_TARGET ? .75 : .25))) comeBack();
-        else { const f = inn[pick(inn.length)]; walkOut(f, partyOf[f]); hot = [f]; w.head = 'The ' + name[f] + ' walks out.'; }
+        else { const f = turn(inn); walkOut(f, corner(f)); hot = [f]; w.head = 'The ' + name[f] + ' walks out.'; }
       } else if (k < .52) {                                           // a defection: across the whole plot to another party's corner
-        const f = out.length && R() < .6 ? out[pick(out.length)] : out.length < MAX_AWAY ? inn[pick(inn.length)] : out[pick(out.length)];
+        const f = out.length && R() < .6 ? turn(out) : out.length < MAX_AWAY ? turn(inn) : turn(out);
         const p = (w.party[f] + 1 + pick(NP - 1)) % NP; walkOut(f, p); hot = [f]; w.head = 'The ' + name[f] + ' defects to the ' + PARTY[p].name + '.';
       } else if (k < .64) {                                           // a schism: two or three caucuses of one party cross the floor together
         const p = pick(NP), q = (p + 1 + pick(NP - 1)) % NP, group = inn.filter(f => partyOf[f] === p).sort(() => R() - .5).slice(0, 2 + pick(2));
         if (group.length < 2 || out.length + group.length > MAX_AWAY + 1) { if (out.length) comeBack(); }
         else { group.forEach(f => walkOut(f, q)); hot = group; w.head = 'Schism in the ' + PARTY[p].name + ': the ' + list(group.map(f => D.caucus[f].name)) + ' go over to the ' + PARTY[q].name + '.'; }
       } else if (k < .72) { const p = pick(NP); w.sqT[p] = margin(); w.head = 'The ' + PARTY[p].name + ' moves its headquarters overnight.'; }
-      else if (k < .93) {                                             // a split: some branches of a seated caucus leave, the rest hold the line
+      else if (k < .86) {                                             // a split: some branches of a seated caucus leave, the rest hold the line
         const splitNow = inn.filter(isSplit);
-        if (splitNow.length && (splitNow.length >= MAX_SPLIT || R() < .35)) { const f = splitNow[pick(splitNow.length)]; heal(f); hot = [f]; w.head = 'The ' + name[f] + ' reunites.'; }
-        else { const f = inn[pick(inn.length)]; for (let i = 0; i < NH; i++) if (hubs[i][3] === f && R() < SPLIT_SHARE) w.rebel[i] = 1; hot = [f]; w.head = 'The ' + name[f] + ' splits. Some branches walk; the rest hold the line.'; }
+        if (splitNow.length && (splitNow.length >= MAX_SPLIT || R() < (splitNow.length > 3 ? .6 : .35))) { const f = turn(splitNow); heal(f); hot = [f]; w.head = 'The ' + name[f] + ' reunites.'; }
+        else { const f = turn(inn); for (let i = 0; i < NH; i++) if (hubs[i][3] === f && R() < SPLIT_SHARE) w.rebel[i] = 1; last[f] = w.t; hot = [f]; w.head = 'The ' + name[f] + ' splits. Some branches walk; the rest hold the line.'; }
+      } else if (k < .94) {                                           // a wildcat: single branches all over the face get up, whatever their caucus says
+        const idle = []; for (let i = 0; i < NH; i++) if (w.fT[hubs[i][3]] && !w.rebel[i]) idle.push(i);
+        const n = Math.min(idle.length, 8 + pick(8)); idle.sort((a, b) => (last[hubs[a][3]] + R() * 5) - (last[hubs[b][3]] + R() * 5));
+        for (let j = 0; j < n; j++) { w.rebel[idle[j]] = 1; last[hubs[idle[j]][3]] = w.t - 2; }
+        w.head = 'Wildcat walkout: ' + n + ' branches leave their seats without telling their caucus.';
       } else { w.rollT = (R() * 2 - 1) * LEAN; w.head = 'The whole plot is re-fitted. It leans, then rights itself.'; }
       hot.forEach(f => { w.hotUntil[f] = w.t + 1.4; });               // caucuses in the news get the yellow outline and a name tag
       retarget(); w.month++;
@@ -214,7 +223,7 @@ window.ArcadeWatch = function (D) {
       w.t += dt; const ph = w.t % CYCLE;
       if (ph < GATHER) {
         if (w.shown) {                                                // the congress adjourns: a few walk out, most stay
-          w.shown = false; voters.slice().sort(() => R() - .5).slice(0, AWAY_TARGET).forEach(f => walkOut(f, R() < .6 ? partyOf[f] : pick(NP)));
+          w.shown = false; voters.slice().sort((a, b) => (last[a] + R() * 8) - (last[b] + R() * 8)).slice(0, AWAY_TARGET).forEach(f => walkOut(f, R() < .6 ? corner(f) : pick(NP)));   // those who sat out the last sitting go first
           retarget(); w.rollT = (R() * 2 - 1) * LEAN * .7; w.next = w.t + .9; w.head = 'The congress adjourns. Half the hall is out of the door before the coffee.';
         }
         if (w.t > w.next) { event(); w.next = w.t + PAUSE + R() * .5; }
@@ -238,7 +247,7 @@ window.ArcadeWatch = function (D) {
         home: w.party.map(p => w.sq[Math.min(p, NP - 1)]), lump: w.lump, sq: w.sq, roll: w.roll, time: w.t, fade: ease(w.fade),
         month: whole ? MONTH[5] : MONTH[w.month % 5], pc: whole ? 'PC1 62% / PC2 17%' : 'PC1 ' + (56 + w.month * 7 % 11) + '% / PC2 ' + (14 + w.month * 5 % 8) + '%', headline: w.head };
     };
-    voters.slice().sort(() => R() - .5).slice(0, AWAY_TARGET).forEach(f => walkOut(f, partyOf[f]));   // open mid-argument
+    voters.slice().sort(() => R() - .5).slice(0, AWAY_TARGET).forEach(f => walkOut(f, corner(f)));   // open mid-argument
     retarget(); for (let i = 0; i < NH; i++) w.gh[i] = w.gT[i];
     return w;
   }
