@@ -15,6 +15,7 @@
   const h = React.createElement;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const SERIF = '"EB Garamond",Georgia,serif', SANS = '"Archivo Narrow","Arial Narrow",Arial,sans-serif';
+  const TURN = .7, PAN = .52, SHOW = .15;                             // the furthest turn, how far it looks along the wall, and how much of the picture's width the far sides reach into even then
   const SHELF_Y = 30.8, SHELF_Z = -38.5;                              // top surface of the shelf, and its middle front to back
   const SUN_TARGET = [6, 14, -18], SUN_DIR = new THREE.Vector3(-64, 60, 66).normalize();
 
@@ -336,7 +337,7 @@
         c.save(); c.translate(x, y); c.rotate(s.tilt + u); c.fillStyle = 'rgba(255,240,210,' + s.a + ')'; c.fillRect(-1.7, -1.4, 3.4, 2.8); c.restore();
       });
       c.globalCompositeOperation = 'source-over';                     // nothing at the edges, so the light has no outline
-      [[w * .76, 0, w, 0], [w * .1, 0, 0, 0], [0, hh * .16, 0, 0]].forEach(e => { const g = c.createLinearGradient(e[0], e[1], e[2], e[3]); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, w, hh); });
+      [[w * .93, 0, w, 0], [w * .1, 0, 0, 0], [0, hh * .16, 0, 0]].forEach(e => { const g = c.createLinearGradient(e[0], e[1], e[2], e[3]); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, w, hh); });
       P.tex.needsUpdate = true;
     }
     [['#d44a3a', -9, 50, -33, 6.4], ['#e9b23b', -19, 62, -27, 6], ['#2f5fc0', -13, 39, -22, 5.6], ['#e58aa8', -30, 54, -36, 6.4], ['#3d8b3d', -25, 71, -30, 5.8]].forEach((b, i) => {
@@ -408,11 +409,15 @@
     const probe = new THREE.PerspectiveCamera(), ray = new THREE.Raycaster(), wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -WALL), pt = new THREE.Vector3(), ndc = new THREE.Vector2();
     let t = 0;
     return {
-      place(camera, dist) {                                           // start each side just past the picture's edge, as seen from the desk view
+      place(camera, dist) {                                           // start each side so far out that even the fullest turn shows only its near rim
         const v = VIEWS.desk; probe.fov = camera.fov; probe.aspect = camera.aspect; probe.near = camera.near; probe.far = camera.far; probe.updateProjectionMatrix();
-        probe.position.set(v.target[0] + dist * Math.sin(v.az) * Math.cos(v.el), v.target[1] + dist * Math.sin(v.el), v.target[2] + dist * Math.cos(v.az) * Math.cos(v.el)); probe.lookAt(v.target[0], v.target[1], v.target[2]); probe.updateMatrixWorld();
-        const edge = side => { let x = 0; [0, 1].forEach(y => { ray.setFromCamera(ndc.set(side, y), probe); if (ray.ray.intersectPlane(wallPlane, pt)) x = side < 0 ? Math.min(x, pt.x) : Math.max(x, pt.x); }); return x; };
-        party.position.x = Math.max(-150, edge(-1) - 1.5); library.position.x = Math.min(150, edge(1) + 1.5);
+        const edge = (side, turn, inset) => {                         // where the picture's left or right edge (or a line just inside it) meets the wall, at a given turn
+          const az = v.az + turn, tx = v.target[0] - turn * v.dist * PAN;
+          probe.position.set(tx + dist * Math.sin(az) * Math.cos(v.el), v.target[1] + dist * Math.sin(v.el), v.target[2] + dist * Math.cos(az) * Math.cos(v.el)); probe.lookAt(tx, v.target[1], v.target[2]); probe.updateMatrixWorld();
+          let x = 0; [0, 1].forEach(y => { ray.setFromCamera(ndc.set(side * (1 - 2 * (inset || 0)), y), probe); if (ray.ray.intersectPlane(wallPlane, pt)) x = side < 0 ? Math.min(x, pt.x) : Math.max(x, pt.x); }); return x;
+        };
+        const far = (side, turn) => side * Math.min(260, Math.max(Math.abs(edge(side, 0)) + 1.5, Math.abs(edge(side, turn, camera.aspect < 1 ? SHOW * 2 : SHOW))));   // a tall phone screen is narrow, so it gets twice the share
+        party.position.x = far(-1, TURN); library.position.x = far(1, -TURN);
         [party, library].forEach(g => { g.updateMatrix(); g.updateMatrixWorld(true); });
       },
       step(dt) { t += dt; moving.forEach(m => { m[1](t); m[0].updateMatrix(); m[0].updateMatrixWorld(true); }); },
@@ -495,7 +500,7 @@
       const paintScreen = () => { props.api.draw(S.dctx, run.state()); S.screenTex.needsUpdate = true; };
       const moveCamera = () => {                                      // ease towards the chosen view; says whether the camera moved
         const goal = VIEWS[C.view], k = .1, was = [cur.az, cur.el, cur.dist, cur.target[0], cur.target[1], cur.target[2]];
-        for (let i = 0; i < 3; i++) cur.target[i] += (goal.target[i] - (i ? 0 : C.nudge * goal.dist * .52) - cur.target[i]) * k;   // turning also looks along the wall, towards the far side
+        for (let i = 0; i < 3; i++) cur.target[i] += (goal.target[i] - (i ? 0 : C.nudge * goal.dist * PAN) - cur.target[i]) * k;   // turning also looks along the wall, towards the far side
         cur.az += (goal.az + C.nudge - cur.az) * k; cur.el += (goal.el - cur.el) * k; cur.dist += (fit(goal) - cur.dist) * k;
         const now = [cur.az, cur.el, cur.dist, cur.target[0], cur.target[1], cur.target[2]]; let moved = false;
         for (let i = 0; i < 6; i++) if (Math.abs(now[i] - was[i]) > (i < 2 ? 2e-4 : 2e-2)) moved = true;
@@ -536,7 +541,7 @@
       const move = e => {
         if (!drag) { canvas.style.cursor = under(e) !== C.view ? 'pointer' : 'grab'; return; }
         if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) { drag.far = true; canvas.style.cursor = 'grabbing'; }
-        if (drag.far) C.nudge = Math.max(-.7, Math.min(.7, drag.n - (e.clientX - drag.x) / canvas.clientWidth * 1.6));
+        if (drag.far) C.nudge = Math.max(-TURN, Math.min(TURN, drag.n - (e.clientX - drag.x) / canvas.clientWidth * 1.6));
       };
       const up = e => { if (drag && !drag.far && e.type === 'pointerup') { const v = under(e); if (v !== C.view) pickRef.current(v); } drag = null; canvas.style.cursor = 'grab'; };
       canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
