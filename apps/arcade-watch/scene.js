@@ -1,4 +1,5 @@
 // The desk scene: the white laptop on a yellow desk, under a wall shelf with books, a plant and a few objects.
+// Turn far enough and the room goes on: a party past the left edge of the picture, a library past the right (see buildSides).
 // The laptop's display is a canvas texture that app.js redraws every frame. Units are roughly centimetres.
 //
 // The look:
@@ -276,14 +277,160 @@
     sm.castShadow = true; plant.add(sm);
   }
 
+  // ---------- the far sides of the room ----------
+  // Past the left edge of the picture a party is going on; past the right edge there is a library. Neither shows from the desk.
+  // Turn, and the near edge of each comes into view. The party is coloured light on the wall with dancers' shadows in it,
+  // mirror-ball spots and a few balloons. The library is shelves of books, a reading lamp, a page that turns, dust in the sun
+  // and the shadow of one slow reader. Both are placed from the camera, so they start just outside the picture on any screen.
+  function buildSides(scene) {
+    const WALL = -46, r = rng(77), TAU = Math.PI * 2;
+    const clamp = (v, a, b) => Math.max(a === undefined ? 0 : a, Math.min(b === undefined ? 1 : b, v)), smooth = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+    const party = new THREE.Group(), library = new THREE.Group(); scene.add(party); scene.add(library);
+    const moving = [];                                                // [object, update(t)]: the few things here that move
+    const layer = (w, hgt, blending, planeW, planeH) => {             // a picture painted every frame and laid over the room
+      const c = document.createElement('canvas'); c.width = w; c.height = hgt; const tex = new THREE.CanvasTexture(c);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(planeW, planeH), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, blending: blending }));
+      return { ctx: c.getContext('2d'), tex: tex, mesh: m, w: w, h: hgt, k: w / planeW };
+    };
+    // A head-and-shoulders shadow standing on the desk line. x and ground in pixels, k pixels per centimetre, sh the shoulder height.
+    function figure(c, k, x, ground, sh, o) {
+      const ys = ground - sh * k, hx = x + (o.tilt || 0) * k, hy = ys - (12.5 - (o.bow || 0)) * k;
+      c.beginPath(); c.moveTo(x - 15 * k, ground); c.lineTo(x - 15 * k, ys + 6 * k); c.quadraticCurveTo(x - 15 * k, ys, x - 8 * k, ys - 1.2 * k);
+      c.lineTo(x + 8 * k, ys - 1.2 * k); c.quadraticCurveTo(x + 15 * k, ys, x + 15 * k, ys + 6 * k); c.lineTo(x + 15 * k, ground); c.closePath(); c.fill();
+      c.fillRect(x - 3.2 * k, ys - 6 * k, 6.4 * k, 6 * k);
+      c.beginPath(); c.ellipse(hx, hy, 6.9 * k, 8.3 * k, (o.tilt || 0) * .05, 0, TAU); c.fill();
+      if (o.hat) { c.beginPath(); c.moveTo(hx - 5.4 * k, hy - 5 * k); c.lineTo(hx + 1.2 * k, hy - 19 * k); c.lineTo(hx + 5.8 * k, hy - 4.6 * k); c.closePath(); c.fill(); c.beginPath(); c.arc(hx + 1.2 * k, hy - 19.6 * k, 1.7 * k, 0, TAU); c.fill(); }
+      (o.arms || []).forEach(a => {                                   // [side, how far raised, wave, what the hand holds]
+        if (a[1] < .03) return; const u = a[1], sx = x + a[0] * 12.5 * k, sy = ys + 3 * k;
+        const ex = sx + a[0] * (7 + 2 * u) * k, ey = sy + (6 - 13 * u) * k, px = ex + (a[0] * 1.5 + a[2]) * k, py = ey - (2 + 11 * u) * k;
+        c.lineWidth = 5.2 * k; c.lineCap = c.lineJoin = 'round'; c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.lineTo(px, py); c.stroke();
+        c.beginPath(); c.arc(px, py - 1.5 * k, 3.3 * k, 0, TAU); c.fill();
+        if (a[3] === 'glass') { c.beginPath(); c.moveTo(px - 2.6 * k, py - 10.5 * k); c.lineTo(px + 2.6 * k, py - 10.5 * k); c.lineTo(px + 1.7 * k, py - 3.5 * k); c.lineTo(px - 1.7 * k, py - 3.5 * k); c.closePath(); c.fill(); }
+        if (a[3] === 'book') { c.save(); c.translate(px, py - 3 * k); c.rotate(a[0] * -.25); c.fillRect(-5.5 * k, -4 * k, 11 * k, 7.5 * k); c.restore(); }
+      });
+    }
+
+    // ----- the party, to the left -----
+    const PW = 150, PH = 96, P = layer(300, 192, THREE.AdditiveBlending, PW, PH);
+    P.mesh.position.set(-PW / 2 + 4, PH / 2 - 2, WALL + .35); party.add(P.mesh);
+    const LAMPS = [['255,70,140', .23, .9], ['255,165,50', .17, 1.3], ['50,200,225', .29, .7]];   // colour, drift, pulse
+    const dancers = [[13, 30, true, 'glass'], [36, 37, false, ''], [59, 27, false, 'glass'], [84, 34, true, ''], [109, 30, false, 'glass'], [134, 38, false, '']].map(d => ({ x: d[0], sh: d[1], hat: d[2], holds: d[3], ph: r() * TAU, lag: r() * .5 }));
+    const spots = Array.from({ length: 40 }, () => ({ y: r(), ph: r(), s: .022 + r() * .012, tilt: r() * 1.5, a: .22 + r() * .3 }));
+    function drawParty(t) {
+      const c = P.ctx, w = P.w, hh = P.h, k = P.k;
+      c.globalCompositeOperation = 'source-over'; c.fillStyle = '#000'; c.fillRect(0, 0, w, hh);
+      c.globalCompositeOperation = 'lighter';                         // the party's own light: three coloured lamps that drift and trade places
+      LAMPS.forEach((L, i) => {
+        const x = w * (.2 + .6 * (.5 + .5 * Math.sin(t * L[1] + i * 2.1))), y = hh * (.5 + .22 * Math.sin(t * L[1] * .7 + i)), a = .26 + .3 * (.5 + .5 * Math.sin(t * L[2] + i * 1.7));
+        const g = c.createRadialGradient(x, y, 0, x, y, w * .6); g.addColorStop(0, 'rgba(' + L[0] + ',' + a + ')'); g.addColorStop(1, 'rgba(' + L[0] + ',0)'); c.fillStyle = g; c.fillRect(0, 0, w, hh);
+      });
+      c.globalCompositeOperation = 'source-over'; c.fillStyle = c.strokeStyle = 'rgba(0,0,0,.86)';   // dancers stand in that light, so their shadows are the dark
+      dancers.forEach(d => {
+        const beat = t * TAU * 2 + d.lag, bob = 2.6 * Math.pow(Math.abs(Math.sin(beat / 2)), 1.4), sway = 2.6 * Math.sin(beat / 4 + d.ph);
+        const up = s => smooth(.5 + 1.7 * Math.sin(t * .37 + d.ph + s));
+        figure(c, k, w - (d.x + sway) * k, hh - 2 * k, d.sh + bob, { tilt: 1.6 * Math.sin(beat / 4 + d.ph + 1), hat: d.hat, arms: [[-1, up(0), 2.4 * Math.sin(beat / 2), d.holds], [1, up(2.6), 2.4 * Math.sin(beat / 2 + 1), '']] });
+      });
+      c.globalCompositeOperation = 'lighter';                         // mirror-ball spots sliding along the wall
+      spots.forEach(s => {
+        const u = ((s.ph + t * s.s) % 1), x = w * (1.1 - 1.2 * u), y = hh * (.04 + .9 * s.y) + hh * .1 * (u - .5) * (u - .5) * (s.y - .5) * 8;
+        c.save(); c.translate(x, y); c.rotate(s.tilt + u); c.fillStyle = 'rgba(255,240,210,' + s.a + ')'; c.fillRect(-1.7, -1.4, 3.4, 2.8); c.restore();
+      });
+      c.globalCompositeOperation = 'source-over';                     // nothing at the edges, so the light has no outline
+      [[w * .76, 0, w, 0], [w * .1, 0, 0, 0], [0, hh * .16, 0, 0]].forEach(e => { const g = c.createLinearGradient(e[0], e[1], e[2], e[3]); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); c.fillStyle = g; c.fillRect(0, 0, w, hh); });
+      P.tex.needsUpdate = true;
+    }
+    [['#d44a3a', -9, 50, -33, 6.4], ['#e9b23b', -19, 62, -27, 6], ['#2f5fc0', -13, 39, -22, 5.6], ['#e58aa8', -30, 54, -36, 6.4], ['#3d8b3d', -25, 71, -30, 5.8]].forEach((b, i) => {
+      const g = new THREE.Group(), skin = phys(b[0], .2, { clearcoat: .7, clearcoatRoughness: .1, envMapIntensity: .9 }), ph = r() * TAU;
+      const body = mesh(new THREE.SphereGeometry(b[4], 32, 24), skin, 0, 0, 0, g, false); body.scale.y = 1.17; body.receiveShadow = true;
+      mesh(new THREE.ConeGeometry(.75, 1.1, 10), skin, 0, -b[4] * 1.17 - .3, 0, g, false);
+      mesh(new THREE.CylinderGeometry(.06, .06, 46, 5), std('#efe9da', .8), 0, -b[4] * 1.17 - 23.6, 0, g, false);
+      party.add(g);
+      moving.push([g, t => { g.position.set(b[1] + 1.1 * Math.sin(t * .55 + ph), b[2] + 1.5 * Math.sin(t * .8 + ph * 2), b[3] + .8 * Math.sin(t * .4 + i)); g.rotation.z = .07 * Math.sin(t * .55 + ph + 1.2); }]);
+    });
+
+    // ----- the library, to the right -----
+    const LW = 150, LH = 96, DEEP = 13, RISE = 22.6, grain = woodTexture(), wood = std('#ffffff', .55, { map: grain, bumpMap: grain, bumpScale: .03 });
+    for (let i = 1; i <= 5; i++) mesh(new THREE.BoxGeometry(LW + 1.4, 1.4, DEEP), wood, 4 + LW / 2, i * RISE - .7, WALL + DEEP / 2, library);
+    for (let i = 0; i <= 3; i++) mesh(new THREE.BoxGeometry(1.4, 5 * RISE, DEEP), wood, 4 + i * 50, 2.5 * RISE, WALL + DEEP / 2, library);
+    const SPINES = ['#6b2a22', '#2f4a45', '#34496f', '#7a5a2e', '#3a3a3e', '#8a7a5a', '#b9ad8c', '#4a2f3a', '#56683f', '#a04a2a', '#c8bfa6', '#243447'], rows = [];
+    for (let row = 0; row < 5; row++) for (let bay = 0; bay < 3; bay++) {
+      let x = 4.9 + bay * 50; const end = x + 48.2;
+      while (x < end - 1) {
+        if (r() < .07) { x += 2 + r() * 5; continue; }                // a gap where a book is out on loan
+        const th = Math.min(.9 + r() * r() * 2.6, end - x), hgt = 13.5 + r() * 6.3, deep = 9 + r() * 3, lean = x + th > end - 3 && r() < .5 ? -.16 : 0;
+        rows.push([x + th / 2 + (lean ? 1.2 : 0), row * RISE + hgt / 2, WALL + DEEP - .3 - deep / 2 - r() * .7, th, hgt, deep, lean, SPINES[(r() * SPINES.length) | 0], .42 + r() * .2]); x += th + .06;
+      }
+    }
+    const books = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std('#ffffff', .8, { bumpMap: noiseTexture(128, 90, 165, 12, 1, 1), bumpScale: .01 }), rows.length), d = new THREE.Object3D(), col = new THREE.Color();
+    rows.forEach((b, i) => { d.position.set(b[0], b[1], b[2]); d.rotation.set(0, 0, b[6]); d.scale.set(b[3], b[4], b[5]); d.updateMatrix(); books.setMatrixAt(i, d.matrix); books.setColorAt(i, col.set(b[7]).multiplyScalar(b[8])); });
+    books.instanceColor.needsUpdate = true; books.castShadow = books.receiveShadow = true; books.frustumCulled = false; library.add(books);
+
+    // a reading lamp with a green glass shade, and the pool of light under it
+    const lamp = new THREE.Group(), brass = std('#b08d3c', .3, { metalness: 1 }); lamp.position.set(15, 0, -17); library.add(lamp);
+    mesh(slab(10, .9, 5.6, .6, .15), brass, 0, 0, 0, lamp); mesh(new THREE.CylinderGeometry(.35, .35, 9.5, 12), brass, 0, 5.5, -1.2, lamp);
+    const shade = mesh(new THREE.CylinderGeometry(2.7, 2.7, 12, 28, 1, false, 0, Math.PI), phys('#0a3d27', .22, { clearcoat: 1, clearcoatRoughness: .08, side: THREE.DoubleSide, envMapIntensity: .5 }), 0, 9.6, .4, lamp);
+    shade.rotation.set(0, 0, Math.PI / 2); shade.rotation.order = 'ZYX'; shade.rotation.x = Math.PI / 2;
+    mesh(new THREE.CylinderGeometry(.55, .55, 9, 10), new THREE.MeshBasicMaterial({ color: '#fff0c4' }), 0, 9.9, .4, lamp, false).rotation.z = Math.PI / 2;
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(34, 24), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+      map: canvasTexture(128, 128, (ctx, w) => { const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, 'rgba(255,200,120,.3)'); g.addColorStop(.5, 'rgba(255,190,110,.1)'); g.addColorStop(1, 'rgba(255,190,110,0)'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w, w); ctx.fillStyle = g; ctx.fillRect(0, 0, w, w); }, true) }));
+    pool.rotation.x = -Math.PI / 2; pool.position.set(0, .06, 2.5); lamp.add(pool);
+
+    // an open book on the desk; every so often a page lifts and turns over
+    const open = new THREE.Group(), paper = std('#f1ead8', .92, { side: THREE.DoubleSide }); open.position.set(34, 0, -9); open.rotation.y = .22; library.add(open);
+    mesh(new THREE.BoxGeometry(19.4, .22, 13.2), std('#5d2620', .75), 0, .11, 0, open);
+    [-1, 1].forEach(s => { mesh(new THREE.BoxGeometry(9, .8, 12.4), paper, s * 4.6, .62, 0, open).rotation.z = s * .035; });
+    const leafGeo = new THREE.PlaneGeometry(8.8, 12.2, 6, 1); leafGeo.rotateX(-Math.PI / 2); leafGeo.translate(4.4, 0, 0);
+    const leaf = mesh(leafGeo, paper, 0, 1.08, 0, open, false); leaf.receiveShadow = true;
+    moving.push([leaf, t => { const p = (t % 11) / 1.5; leaf.rotation.z = p < 1 ? Math.PI * smooth(p) : 0; }]);
+
+    // dust turning over in the sunlight
+    const N = 70, base = new Float32Array(N * 3), at = new Float32Array(N * 3); for (let i = 0; i < N; i++) { base[i * 3] = 4 + r() * 70; base[i * 3 + 1] = 4 + r() * 66; base[i * 3 + 2] = -30 + r() * 44; }
+    const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ size: .5, color: '#fff3d6', transparent: true, opacity: .42, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending,
+      map: canvasTexture(32, 32, (ctx, w) => { const g = ctx.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, w); }, true) }));
+    motes.frustumCulled = false; library.add(motes);
+    moving.push([motes, t => { for (let i = 0; i < N; i++) { at[i * 3] = base[i * 3] + 3 * Math.sin(t * .11 + i); at[i * 3 + 1] = base[i * 3 + 1] + 4 * Math.sin(t * .07 + i * 1.7) + ((t * .25 + i * 9) % 12) - 6; at[i * 3 + 2] = base[i * 3 + 2] + 3 * Math.sin(t * .09 + i * 2.3); } moteGeo.attributes.position.needsUpdate = true; }]);
+
+    // one reader: comes along the shelves, puts a book back, stands reading, and goes
+    const L = layer(300, 192, THREE.MultiplyBlending, LW, LH); L.mesh.position.set(LW / 2 + 2, LH / 2 - 2, WALL + DEEP + .5); library.add(L.mesh);
+    function drawLibrary(t) {
+      const c = L.ctx, w = L.w, hh = L.h, k = L.k, s = t % 52;
+      c.fillStyle = '#fff'; c.fillRect(0, 0, w, hh);
+      const x = s < 13 ? 165 - 135 * smooth(s / 13) : s < 36 ? 30 : 30 + 135 * smooth((s - 36) / 13), walking = s < 13 || (s > 36 && s < 49);
+      const reach = smooth((s - 13.5) / 2) * (1 - smooth((s - 18) / 2)), reading = smooth((s - 21) / 2) * (1 - smooth((s - 34) / 1.5)), flick = Math.max(0, Math.sin((s - 21) * .9)) > .97 ? .6 : 0;
+      c.fillStyle = c.strokeStyle = 'rgb(124,128,150)';
+      figure(c, k, x * k, hh - 2 * k, 35 + (walking ? .8 * Math.abs(Math.sin(s * 2.6)) : .3 * Math.sin(s * .9)), { tilt: walking ? .8 * Math.sin(s * 2.6) : reading * -1.2, bow: reading * 3.6,
+        arms: [[-1, Math.max(reach * 1.25, reading * .34), 0, reach > .05 || reading > .05 ? 'book' : ''], [1, reading * (.3 + flick), -2 * reading, '']] });
+      L.tex.needsUpdate = true;
+    }
+
+    // ----- where they stand, and what moves -----
+    const probe = new THREE.PerspectiveCamera(), ray = new THREE.Raycaster(), wallPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -WALL), pt = new THREE.Vector3(), ndc = new THREE.Vector2();
+    let t = 0;
+    return {
+      place(camera, dist) {                                           // start each side just past the picture's edge, as seen from the desk view
+        const v = VIEWS.desk; probe.fov = camera.fov; probe.aspect = camera.aspect; probe.near = camera.near; probe.far = camera.far; probe.updateProjectionMatrix();
+        probe.position.set(v.target[0] + dist * Math.sin(v.az) * Math.cos(v.el), v.target[1] + dist * Math.sin(v.el), v.target[2] + dist * Math.cos(v.az) * Math.cos(v.el)); probe.lookAt(v.target[0], v.target[1], v.target[2]); probe.updateMatrixWorld();
+        const edge = side => { let x = 0; [0, 1].forEach(y => { ray.setFromCamera(ndc.set(side, y), probe); if (ray.ray.intersectPlane(wallPlane, pt)) x = side < 0 ? Math.min(x, pt.x) : Math.max(x, pt.x); }); return x; };
+        party.position.x = Math.max(-150, edge(-1) - 1.5); library.position.x = Math.min(150, edge(1) + 1.5);
+        [party, library].forEach(g => { g.updateMatrix(); g.updateMatrixWorld(true); });
+      },
+      step(dt) { t += dt; moving.forEach(m => { m[1](t); m[0].updateMatrix(); m[0].updateMatrixWorld(true); }); },
+      draw(camera, all) {                                             // paint only the side that is in the picture
+        if (all || pt.set(party.position.x, 30, WALL).project(camera).x > -1.02) drawParty(t);
+        if (all || pt.set(library.position.x, 30, WALL).project(camera).x < 1.02) drawLibrary(t);
+      }
+    };
+  }
+
   function buildScene(api, renderer, small) {
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#bfc2bb'); scene.environment = environment(renderer);
     sunThroughWindow(scene, small ? 2048 : 4096);
     const speck = noiseTexture(256, 205, 255, 21, 30, 16, .6);
-    const desk = mesh(new THREE.PlaneGeometry(420, 220), phys('#d79a12', .4, { clearcoat: .35, clearcoatRoughness: .25, roughnessMap: speck, map: (() => { const t = noiseTexture(256, 232, 255, 8, 24, 12, .4); t.encoding = THREE.sRGBEncoding; return t; })(), envMapIntensity: .5 }), 0, 0, 0, scene, false); desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true;
-    const wall = mesh(new THREE.PlaneGeometry(420, 220), std('#d6d3c8', .92, { bumpMap: noiseTexture(256, 60, 200, 4, 14, 8, 1.2), bumpScale: .06 }), 0, 100, -46, scene, false); wall.receiveShadow = true;
-    const lap = buildLaptop(scene, api, small); buildShelf(scene); buildPlant(scene);
-    return Object.assign({ scene: scene, camera: new THREE.PerspectiveCamera(30, 1, 12, 420) }, lap);
+    const desk = mesh(new THREE.PlaneGeometry(700, 220), phys('#d79a12', .4, { clearcoat: .35, clearcoatRoughness: .25, roughnessMap: speck, map: (() => { const t = noiseTexture(256, 232, 255, 8, 24, 12, .4); t.encoding = THREE.sRGBEncoding; return t; })(), envMapIntensity: .5 }), 0, 0, 0, scene, false); desk.rotation.x = -Math.PI / 2; desk.receiveShadow = true;
+    const wall = mesh(new THREE.PlaneGeometry(700, 220), std('#d6d3c8', .92, { bumpMap: noiseTexture(256, 60, 200, 4, 14, 8, 1.2), bumpScale: .06 }), 0, 100, -46, scene, false); wall.receiveShadow = true;
+    const lap = buildLaptop(scene, api, small); buildShelf(scene); buildPlant(scene); const sides = buildSides(scene);
+    return Object.assign({ scene: scene, camera: new THREE.PerspectiveCamera(30, 1, 12, 640), sides: sides }, lap);
   }
 
   // The last step of every frame: a filmic curve, a slight warm and cool split, vignette and grain, then out to the display.
@@ -317,6 +464,7 @@
       const small = canvas.clientWidth < 560;
       const S = buildScene(props.api, renderer, small), run = props.api.run();
       if (reduced) run.settle();
+      S.sides.step(0);
       S.scene.updateMatrixWorld(true); S.scene.traverse(o => { o.matrixAutoUpdate = false; }); S.scene.autoUpdate = false;   // nothing in the room moves
 
       // the passes, in order
@@ -340,13 +488,14 @@
         [ao.normalRenderTarget, ao.ssaoRenderTarget, ao.blurRenderTarget].forEach(t => t.setSize(hw, hh)); ao.ssaoMaterial.uniforms.resolution.value.set(hw, hh); ao.blurMaterial.uniforms.resolution.value.set(hw, hh);
         dirty = true;
         S.camera.aspect = w / hgt; S.camera.updateProjectionMatrix();
+        S.sides.place(S.camera, fit(VIEWS.desk)); renderer.shadowMap.needsUpdate = true;   // the far sides stand just outside this picture
       };
       let dirty = true; size(); cur.dist = fit(VIEWS.desk);
       let raf = 0, alive = true, last = 0, visible = !('IntersectionObserver' in window), drag = null, clock = 0, cost = 0, frames = 0, tick = 0;
       const paintScreen = () => { props.api.draw(S.dctx, run.state()); S.screenTex.needsUpdate = true; };
       const moveCamera = () => {                                      // ease towards the chosen view; says whether the camera moved
         const goal = VIEWS[C.view], k = .1, was = [cur.az, cur.el, cur.dist, cur.target[0], cur.target[1], cur.target[2]];
-        for (let i = 0; i < 3; i++) cur.target[i] += (goal.target[i] - cur.target[i]) * k;
+        for (let i = 0; i < 3; i++) cur.target[i] += (goal.target[i] - (i ? 0 : C.nudge * goal.dist * .52) - cur.target[i]) * k;   // turning also looks along the wall, towards the far side
         cur.az += (goal.az + C.nudge - cur.az) * k; cur.el += (goal.el - cur.el) * k; cur.dist += (fit(goal) - cur.dist) * k;
         const now = [cur.az, cur.el, cur.dist, cur.target[0], cur.target[1], cur.target[2]]; let moved = false;
         for (let i = 0; i < 6; i++) if (Math.abs(now[i] - was[i]) > (i < 2 ? 2e-4 : 2e-2)) moved = true;
@@ -358,13 +507,13 @@
         S.sleep.material.color.setScalar(.7 + .3 * (.5 + .5 * Math.sin(clock * 1.25)));   // the sleep light, breathing
         grade.uniforms.time.value = clock; composer.render();
       };
-      const render = () => { paintScreen(); moveCamera(); renderRoom(); };   // one complete frame, for the first draw and for checks
+      const render = () => { paintScreen(); S.sides.draw(S.camera, true); moveCamera(); renderRoom(); };   // one complete frame, for the first draw and for checks
       const loop = now => {
         if (!alive) return; const dt = Math.min(.05, (now - (last || now)) / 1000); last = now;
         if (visible) {
-          clock += dt; tick++; if (C.playing) run.step(dt);
+          clock += dt; tick++; if (C.playing) { run.step(dt); S.sides.step(dt); }
           const moved = moveCamera() || drag !== null, fresh = C.playing && tick % 2 === 0;   // the screen picture changes 30 times a second
-          if (fresh) paintScreen();
+          if (fresh) { paintScreen(); S.sides.draw(S.camera); }
           if (moved || fresh || dirty || tick % 8 === 0) {             // otherwise only the sleep light and the grain need a slow refresh
             const t0 = performance.now(); renderRoom(); dirty = false;
             // if a frame's work stays heavy, step down a tier
@@ -394,7 +543,7 @@
       window.addEventListener('resize', size);
       const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { visible = es[0].isIntersecting; }, { threshold: .15 }) : null; if (io) io.observe(canvas);
       // handy for checking single frames: jump the camera straight to a view
-      window.ArcadeSketch = { run: run, render: render, ctl: C, jump: v => { C.view = v; const g = VIEWS[v]; cur.target = g.target.slice(); cur.az = g.az; cur.el = g.el; cur.dist = fit(g); } };
+      window.ArcadeSketch = { sides: S.sides, run: run, render: render, ctl: C, jump: v => { C.view = v; const g = VIEWS[v]; cur.target = g.target.slice(); cur.az = g.az; cur.el = g.el; cur.dist = fit(g); } };
       return () => { alive = false; cancelAnimationFrame(raf); window.removeEventListener('resize', size); if (io) io.disconnect(); renderer.dispose();
         canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); };
     }, []);
@@ -404,7 +553,7 @@
       ? h('a', { className: 'chip back', href: '/' }, '\u2190 Back')
       : h('button', { type: 'button', className: 'chip back', onClick: () => pick('desk') }, '\u2190 Back');
     return h(React.Fragment, null,
-      h('canvas', { ref: ref, role: 'img', 'aria-label': 'A white laptop on a glossy yellow desk in low window light. Above it, a wooden shelf holds a trailing plant, a framed print, six books, a camera and a mug of pencils. The laptop screen shows a party plot whose rays form a portrait.' }),
+      h('canvas', { ref: ref, role: 'img', 'aria-label': 'A white laptop on a glossy yellow desk in low window light. Above it, a wooden shelf holds a trailing plant, a framed print, six books, a camera and a mug of pencils. The laptop screen shows a party plot whose rays form a portrait. Far to the left, balloons and dancing shadows in coloured light; far to the right, shelves of library books and a reading lamp.' }),
       back,
       h('div', { className: 'views', role: 'group', 'aria-label': 'Camera view' }, Object.keys(VIEWS).map(v => h('button', { key: v, type: 'button', className: 'chip', 'aria-pressed': view === v, onClick: () => pick(v) }, VIEWS[v].label))),
       h('button', { type: 'button', className: 'chip play', onClick: () => setPlaying(p => !p) }, playing ? 'Pause' : 'Play'),
