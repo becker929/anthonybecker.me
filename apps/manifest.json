@@ -16,5 +16,11 @@
     "title": "Pairing",
     "description": "Loads the histories from Onset and Cadence and plays rhythms against progressions, giving more turns to the ones with more hearts.",
     "path": "/apps/pairing/"
+  },
+  {
+    "slug": "arcade-watch",
+    "title": "Arcade Watch desk sketch",
+    "description": "A 3D sketch of a white laptop on a yellow desk, playing a looping party plot in which caucuses of dots and rays walk out and return to a portrait. Drag to look around.",
+    "path": "/apps/arcade-watch/"
   }
 ]

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcade Watch desk sketch</title>
+<meta name="claude:search" content="A 3D sketch of a white laptop on a yellow desk, under a wall shelf with books, a trailing plant, a camera, a framed print and a mug of pencils. The laptop screen plays a looping party-plot animation in which caucuses of dots and rays walk out, defect and return, and a portrait made of rays shows whole every twenty seconds. Drag to look around, or jump to the screen or the shelf.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=Courier+Prime:wght@400;700&family=EB+Garamond:ital,wght@0,500;0,700;1,500&display=swap">
+<style>
+/* One visual world: the pale survey-paper of a 1905 party plot. Single theme by choice.
+   Layout: one column, three laptop screens stacked, each with a replay control and a short verdict. */
+:root{
+  --paper:#e8eee9; --ink:#17191c; --muted:#5b6660; --rule:#b9c4bd;
+  --union:#2244aa; --shell:#f6f6f3; --shell-edge:#d9dad5;
+  --display:"Archivo Narrow","Arial Narrow",Arial,sans-serif;
+  --body:"EB Garamond",Georgia,serif;
+  --mono:"Courier Prime","Courier New",monospace;
+  color-scheme:light;
+}
+html,body{margin:0;background:var(--paper);color:var(--ink)}
+body{font:500 18px/1.45 var(--body);padding:20px 16px 48px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:36px}
+h1,h2{font-family:var(--display);font-weight:700;margin:0;text-wrap:balance}
+:focus-visible{outline:3px solid var(--union);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.top{display:flex;flex-direction:column;gap:6px;border-bottom:3px solid var(--ink);padding-bottom:14px}
+.top .eyebrow{font:700 13px/1 var(--mono);color:var(--union);letter-spacing:.04em}
+.top h1{font-size:34px;line-height:1.05}
+.top p{margin:0;max-width:60ch;color:var(--muted)}
+</style>
+<header class="top">
+  <div class="eyebrow">ARCADE WATCH · DESK SKETCH</div>
+  <h1>The white laptop, on a desk</h1>
+  <p>The laptop under a shelf. Drag sideways to look around, and take a closer look at the shelf.</p>
+</header>
+
+<style>
+#app{display:flex;flex-direction:column;gap:36px}
+.proto{display:flex;flex-direction:column;gap:12px}
+.proto .head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.proto h2{font-size:24px}
+.proto .num{font:700 13px/1 var(--mono);color:var(--muted);margin-right:8px}
+.stage{position:relative;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:#dfe4dd}
+.stage canvas{display:block;width:100%;touch-action:pan-y;cursor:grab}
+.views{display:flex;gap:8px;flex-wrap:wrap}
+.proto button[aria-pressed="false"]{background:transparent;color:var(--union);box-shadow:inset 0 0 0 2px var(--union)}
+.proto button{font:700 15px/1 var(--display);letter-spacing:.03em;text-transform:uppercase;color:#fff;background:var(--union);
+  border:0;border-radius:3px;padding:10px 16px;cursor:pointer}
+.proto button:active{transform:translateY(1px)}
+.proto p{margin:0;max-width:62ch}
+.proto .verdict{font:400 14px/1.4 var(--mono);color:var(--muted)}
+</style>
+<div id="app"></div>
+
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/SSAOShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/FXAAShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/math/SimplexNoise.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/SSAOPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script src="app.js"></script>
+<script src="scene.js"></script>
+</body>
+</html>
