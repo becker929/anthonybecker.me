@@ -70,3 +70,20 @@ article pre {
 }
 article code { font-size: 0.9em; }
 article pre code { font-size: inherit; }
+
+article figure.diagram { margin: 8px 0; }
+article figure.diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--card, var(--bg));
+  border: 1px solid var(--line, var(--dim));
+  border-radius: 5px;
+}
+article figure.diagram figcaption {
+  color: var(--dim);
+  font-family: var(--sans, system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.5;
+  margin-top: 8px;
+}
