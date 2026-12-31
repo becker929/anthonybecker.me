@@ -274,5 +274,11 @@
     "title": "Architecture and built things",
     "description": "Three sources on buildings and made objects.",
     "path": "/wiki/architecture-and-built-things/"
+  },
+  {
+    "slug": "nub",
+    "title": "nub",
+    "description": "A design for an operating system where nothing runs unproven.",
+    "path": "/wiki/nub/"
   }
 ]

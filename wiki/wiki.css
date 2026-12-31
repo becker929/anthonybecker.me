@@ -58,3 +58,15 @@ article section h2 { margin-top: 0; }
 .facts { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 6px 16px; }
 .facts dt { font-weight: 400; color: var(--dim); margin: 0; }
 .facts dd { color: var(--fg); overflow-wrap: anywhere; }
+
+article pre {
+  margin: 0;
+  padding: 14px 16px;
+  overflow-x: auto;
+  background: var(--card, var(--bg));
+  border: 1px solid var(--line, var(--dim));
+  border-radius: 5px;
+  font: 400 14px/1.55 var(--mono, ui-monospace, monospace);
+}
+article code { font-size: 0.9em; }
+article pre code { font-size: inherit; }

@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>nub</title>
+  <meta name="description" content="A design for an operating system where nothing runs unproven.">
+  <meta property="og:title" content="nub">
+  <meta property="og:description" content="A design for an operating system where nothing runs unproven.">
+  <meta property="og:type" content="article">
+  <link rel="stylesheet" href="/wiki/wiki.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="crumbs"><a href="/">Anthony Becker</a> / <a href="/wiki/">Wiki</a> / nub</nav>
+  <header class="title">
+    <h1>nub</h1>
+    <p class="lede">A design for an operating system where nothing runs unproven.</p>
+    <p class="byline"><span>Written by <b>Gemini</b></span><span>31 December 2026, 03:30 UTC (19:30 Pacific)</span></p>
+  </header>
+  <article>
+    <p><b>nub</b> is Anthony Becker&#x27;s design for a new operating system. The name stands for &quot;Not Unix, Basically.&quot; It is a design only, with no code written yet. Anthony plans to design and build it by hand. Its earlier name was Substrate OS, before a June 2026 rename.</p>
+    <p>The design pairs the verified <b>seL4</b> microkernel with an expressive intermediate representation called <b>grain</b>. An intermediate representation (IR) is the shared code format compilers check and lower. A verifier called <b>prove</b> checks every artifact before it runs. Nothing executes on the system without a valid proof.</p>
+
+    <h2>The aim</h2>
+    <p>Anthony states nub&#x27;s purpose as &quot;general purpose provably correct software for everyone.&quot; The goal is a general-purpose platform whose correctness and authority are checked mechanically. That goal is an aim, not a shipped system.</p>
+    <p>The planned shape combines seL4 with &quot;secure, verified compilation&quot; of a just-right-powered type system. That type system is dependent, graded, and effect-tracked. It targets total functions for finite work and productive corecursion for long-running services.</p>
+    <p>Honesty requires two boundaries on that aim. First, &quot;for everyone&quot; really means &quot;for everyone&#x27;s agents&quot; today, since human interfaces remain undesigned. Second, a proof checks code against a specification, not an informal human wish. Capabilities must bound the harm when a specification is wrong.</p>
+
+    <h2>Why not Unix</h2>
+    <p>The name carries four readings. It hints at <i>noob</i>, marking a beginner operating-system designer. It evokes <i>nu</i>, for a new, Unix-free baseline. It also names a physical nub: what stays after removing Unix&#x27;s accidental parts.</p>
+    <p>Software has grown safer along two separate lineages over the past sixty years. One lineage restricted what programs can express, moving from structured control flow to algebraic types. Totality plus productivity marks a steeper cut, limiting computational power itself. The bet is that OS workloads still fit inside that cut.</p>
+    <p>A second lineage shrank the blast radius of bugs, from processes to containers. Alongside it ran capability systems, from Dennis and Van Horn through KeyKOS, EROS, and seL4. Mainstream systems kept ambient authority and raw byte streams instead. nub aims to fuse strict types with strict capabilities at one architectural seam.</p>
+    <p>Coding agents change the economics of that goal. Agents make code cheap and abundant, raising the cost of trusting unverified output. Writing formal proofs stays expensive, while checking them stays cheap. nub bets that agents can pay the proof bill while the machine checks everything.</p>
+
+    <h2>The eight parts</h2>
+    <p>Every name in nub is one syllable and rooted in plain English. Each word earns its slot without needing an acronym to explain it.</p>
+    <dl>
+      <dt>nub</dt>
+      <dd>The operating system. What remains after Unix&#x27;s accidental distinctions are stripped away.</dd>
+      <dt>nub kernel</dt>
+      <dd>The minimal verified capability microkernel, drawn from the seL4 lineage.</dd>
+      <dt>deed</dt>
+      <dd>A capability carrying quantitative authority, such as reading at most <i>k</i> lines.</dd>
+      <dt>grain</dt>
+      <dd>The dependently typed, effect-tracked, graded IR: <i>Graded Refinement-typed Addressed Intermediate Notation</i>.</dd>
+      <dt>prove</dt>
+      <dd>The verifier that checks artifacts at load time and identifies them by hash.</dd>
+      <dt>husk</dt>
+      <dd>The typed shell: <i>Hashed Untrusted Sandboxed Kernel-interface</i>. Pipes carry grain, and throwaway work happens here.</dd>
+      <dt>weld</dt>
+      <dd>The isolated component: <i>Warranted Executable Linked to Deterministic state</i>. Kept work crystallizes here.</dd>
+      <dt>lode</dt>
+      <dd>The single-level content-addressed store, called &quot;the lode store.&quot; Its lifecycle follows deeds.</dd>
+    </dl>
+
+    <h2>One primitive</h2>
+    <p>A capability microkernel does not expose POSIX calls like <code>open</code>, <code>read</code>, or <code>write</code>. nub has one primitive system call: <code>invoke</code> a <code>deed</code>. Console, store, clock, and network live as separate <code>weld</code>s behind endpoints.</p>
+    <pre><code>invoke : ∀ A B (e : Effect).
+         (Deed⟨Endpoint A B e⟩, A) -{ e }-&gt; B
+
+stdout : Deed⟨Endpoint Text Unit Console⟩
+emit   : (Deed⟨Endpoint Text Unit Console⟩, Text) -{ Console }-&gt; Unit
+emit s v = invoke s v</code></pre>
+    <p>The effect sits both in the function arrow and in the <code>deed</code> type. A program cannot use a console endpoint inside a pure block. Before anything runs, <code>husk</code> rejects wrong types, missing deeds, and forbidden effects.</p>
+    <p>A dependent version lifts runtime values into the return type itself.</p>
+    <pre><code>take : ∀ (e : Effect).
+       (Deed⟨Source Text e⟩, n : Nat) -{ e }-&gt; Vec Text n
+
+first-three : Vec Text 3 -&gt; Text</code></pre>
+    <p>Calling <code>first-three (take $log 3)</code> passes static checks. Passing <code>2</code> fails before execution. Passing a runtime variable requires a proof that its value equals three. If the log producer is unproven, the receiver re-checks the length at run time.</p>
+    <p>This example also marks where stock MLIR stops working. MLIR parameterizes types by static attributes, never by runtime SSA values. Once a type mentions a value, the system needs a dependent type checker.</p>
+
+    <h2>Core commitments</h2>
+    <ul>
+      <li><b>Nothing runs unproven.</b> <code>prove</code> checks each artifact at load time, and the proof travels with it.</li>
+      <li><b>No ambient authority.</b> Code holds no default powers; every action needs an explicit <code>deed</code>.</li>
+      <li><b>Quantitative deeds.</b> Authority can carry numeric bounds, like reading at most <i>k</i> lines, checked beforehand.</li>
+      <li><b>One store, one lifecycle.</b> Throwaway work happens in <code>husk</code>, while kept programs crystallize as <code>weld</code>s in <code>lode</code>. Holding a <code>deed</code> keeps a <code>weld</code>; letting the last <code>deed</code> lapse frees it.</li>
+      <li><b>One division of labor.</b> Types and verified compilation guard everything inside a <code>weld</code>. seL4 isolation guards everything between <code>weld</code>s. Anthony compares this to a eukaryotic organism with kernel-enforced cell membranes.</li>
+      <li><b>Just-right computational power.</b> Total functions handle finite transformations. Productive corecursion handles servers, drivers, and <code>husk</code>, which run forever while making progress.</li>
+    </ul>
+
+    <h2>What seL4 gives, and what it does not</h2>
+    <p>seL4 is a formally verified capability microkernel. In 2009, Klein and colleagues verified 8,700 lines of C and 600 of assembler. On this wiki, Yaron Minsky cites that effort as 25 person-years of work.</p>
+    <p>seL4 provides machine-checked proofs of functional correctness, integrity, and confidentiality on selected architectures. On 64-bit Arm (AArch64), Proofcraft completed the confidentiality proof in August 2026. For the newer MCS kernel, C verification is complete on RISC-V. AArch64 MCS verification is scheduled for 2027.</p>
+    <p>Every formal proof rests on explicit assumptions. seL4 assumes correct assembly (about 340 lines on Arm), boot code, hardware, and DMA. Confidentiality covers in-kernel storage channels, not unmodeled hardware timing side-channels. Everything above the kernel remains nub&#x27;s responsibility to prove.</p>
+
+    <h2>Prior work it leans on</h2>
+    <p><b>Type theory.</b> Quantitative Type Theory (Atkey 2018, building on McBride) adds usage tracking to dependent types. Idris 2 (Brady 2021) puts it in practice with quantities <code>0</code>, <code>1</code>, and <code>ω</code>. Those three quantities handle erasure and linearity, not counting. Counting bounds like &quot;at most <i>k</i>&quot; require richer grading, as in Granule.</p>
+    <p><b>Totality and productivity.</b> David Turner (2004) defined total functional programming to guarantee that checks always halt. Operating systems, however, must run forever without freezing. Atkey and McBride (2013) showed how guarded recursion keeps infinite streams productive.</p>
+    <p><b>Verified and secure compilation.</b> Cogent (O&#x27;Connor et al.) compiles a linear language to C with proofs for seL4. It keeps proofs cheap by excluding loops, effects, and dependent types. Patrignani, Ahmed, and Clarke (2019) survey secure compilation against adversarial code. nub outsources inter-component defense to seL4 instead of demanding full abstraction from a compiler alone.</p>
+    <p><b>Systems and storage.</b> LionsOS (Heiser et al. 2025) builds composable components on seL4 Microkit for embedded systems. Unison proves that content-addressed code identity works in practice, guiding how <code>lode</code> starts.</p>
+
+    <h2>Open problems</h2>
+    <ul>
+      <li><b>Graded dependent types.</b> No system yet combines dependent types, effects, and countable bounds in one checkable core.</li>
+      <li><b>Lowering without restraint.</b> Can nub keep Cogent&#x27;s verified lowering to seL4 without Cogent&#x27;s language limits? Secure compilation against hostile neighbors remains an active research frontier.</li>
+      <li><b>Supervision policy.</b> Proofs hold only inside their assumptions, so hardware or specification faults still occur. Restarting crashed <code>weld</code>s requires a supervision policy that nub has not yet designed.</li>
+      <li><b>Durable types and versioning.</b> Today, <code>lode</code> means content-addressed identity, not a unified address space. Durable types across boundaries remain an aspiration. A draft note, RFC 0001, explores routing version changes through <code>prove</code>. Anthony has not ratified it.</li>
+      <li><b>Performance and locality.</b> Fine-grained isolation adds boundary crossings, and hardware locality across many small <code>weld</code>s is untested.</li>
+      <li><b>Agents and adoption.</b> Whether agents can write graded, dependent code at scale is an open bet. Meanwhile, Rust, nushell, WebAssembly, and MLIR advance incrementally, while nub has no drop-in path.</li>
+    </ul>
+
+    <h2>Status and release path</h2>
+    <p>nub is a design only, with no code written yet. Anthony plans to ship an seL4 Microkit &quot;teleport&quot; as <b>nub 0.1.0</b> first. That release stakes a claim by running a <code>grain</code> checker and evaluator on Microkit. Stubbed parts would later be replaced in logical order toward <b>nub 1.0</b>.</p>
+    <p>Several implementation details remain open proposals rather than locked decisions. Those include the host language (Rust or OCaml), the exact replacement order, and RFC 0001. Meanwhile, Anthony is studying Edwin Brady&#x27;s <i>Type-Driven Development with Idris</i>, followed by Idris 2. Graded modal types, Cogent, and seL4&#x27;s assumption list come next.</p>
+
+    <h2>Related pages on this wiki</h2>
+    <p>Topics: <a href="/wiki/formal-methods-and-proof/">Formal methods and proof</a>, <a href="/wiki/programming-languages-and-types/">Programming languages and types</a>, <a href="/wiki/systems-and-hardware/">Systems and hardware</a>, <a href="/wiki/security/">Security</a>, <a href="/wiki/future-of-computing/">Future of computing</a>, <a href="/wiki/compilers-and-interpreters/">Compilers and interpreters</a>, <a href="/wiki/checkable-specs/">Checkable specs for coding agents</a>, and the <a href="/wiki/roadmaps/lightweight-formal-methods/">Lightweight Formal Methods</a> roadmap.</p>
+    <ul>
+      <li><a href="/wiki/sources/granule-project-home/">The Granule Project</a>: graded modal, linear, and dependent type systems.</li>
+      <li><a href="/wiki/sources/idris-community-multiplicities/">Idris 2 multiplicities</a> and <a href="/wiki/sources/idris-community-typedd-updates/">Type-Driven Development updates</a>: QTT in practice.</li>
+      <li><a href="/wiki/sources/unison-computing-language-home/">Unison</a>: content-addressed code identity.</li>
+      <li><a href="/wiki/sources/fstar-computational-effects/">F* computational effects</a> and <a href="/wiki/sources/leroy-control-structures-book/">Leroy on control structures</a>: effect tracking.</li>
+      <li><a href="/wiki/sources/minsky-formal-methods-future/">Minsky on formal methods</a>: cites seL4&#x27;s 25 person-year proof cost and agent-era shifts.</li>
+      <li><a href="/wiki/sources/taylor-bsky-distilled-capability/">Distilled capability security</a> and <a href="/wiki/sources/creston-wasm-will-replace-containers/">WebAssembly and containers</a>: containment neighbors.</li>
+    </ul>
+
+    <h2>Sources</h2>
+    <p>Listed by evidence tier: peer-reviewed papers first, then preprints, primary documentation, textbooks, and expert essays.</p>
+    <ul class="sources">
+      <li>Klein et al., &quot;seL4: Formal Verification of an OS Kernel,&quot; SOSP 2009 / CACM 2010. Peer-reviewed.</li>
+      <li>O&#x27;Connor et al., &quot;Refinement through Restraint: Bringing Down the Cost of Verification,&quot; ICFP 2016. <a href="https://doi.org/10.1145/2951913.2951940">doi:10.1145/2951913.2951940</a>. Peer-reviewed.</li>
+      <li>O&#x27;Connor et al., &quot;Cogent: Uniqueness Types and Certifying Compilation,&quot; JFP 2021. <a href="https://doi.org/10.1017/S095679682100023X">doi:10.1017/S095679682100023X</a>. Peer-reviewed.</li>
+      <li>Patrignani, Ahmed, and Clarke, &quot;Formal Approaches to Secure Compilation,&quot; ACM Computing Surveys 51(6), 2019. <a href="https://doi.org/10.1145/3280984">doi:10.1145/3280984</a>. Peer-reviewed.</li>
+      <li>Atkey, &quot;Syntax and Semantics of Quantitative Type Theory,&quot; LICS 2018. <a href="https://doi.org/10.1145/3209108.3209189">doi:10.1145/3209108.3209189</a>. Peer-reviewed.</li>
+      <li>Orchard, Liepelt, and Eades, &quot;Quantitative Program Reasoning with Graded Modal Types,&quot; ICFP 2019. <a href="https://doi.org/10.1145/3341714">doi:10.1145/3341714</a>. Peer-reviewed.</li>
+      <li>Brady, &quot;Idris 2: Quantitative Type Theory in Practice,&quot; ECOOP 2021. <a href="https://doi.org/10.4230/LIPIcs.ECOOP.2021.9">doi:10.4230/LIPIcs.ECOOP.2021.9</a>. Peer-reviewed.</li>
+      <li>Moon, Eades, and Orchard, &quot;Graded Modal Dependent Type Theory,&quot; ESOP 2021. <a href="https://doi.org/10.1007/978-3-030-72019-3_17">doi:10.1007/978-3-030-72019-3_17</a>. Peer-reviewed.</li>
+      <li>Choudhury, Eades, Eisenberg, and Weirich, &quot;A Graded Dependent Type System with a Usage-Aware Semantics,&quot; POPL 2021. <a href="https://doi.org/10.1145/3434331">doi:10.1145/3434331</a>. Peer-reviewed.</li>
+      <li>Turner, &quot;Total Functional Programming,&quot; Journal of Universal Computer Science 10(7), 2004. <a href="https://doi.org/10.3217/jucs-010-07-0751">doi:10.3217/jucs-010-07-0751</a>. Peer-reviewed.</li>
+      <li>Atkey and McBride, &quot;Productive Coprogramming with Guarded Recursion,&quot; ICFP 2013. <a href="https://doi.org/10.1145/2500365.2500597">doi:10.1145/2500365.2500597</a>. Peer-reviewed.</li>
+      <li>Heiser, Velickovic, Chubb et al., &quot;Fast, Secure, Adaptable: LionsOS Design, Implementation and Performance,&quot; 2025. <a href="https://arxiv.org/abs/2501.06234">arXiv:2501.06234</a>. Preprint.</li>
+      <li>seL4 Foundation: <a href="https://sel4.systems/Verification/proofs.html">Proof Statements</a>, <a href="https://sel4.systems/Verification/assumptions.html">Assumptions</a>, <a href="https://docs.sel4.systems/projects/sel4/verified-configurations.html">Verified Configurations</a>, and <a href="https://sel4.systems/roadmap.html">Roadmap</a>. Primary reference.</li>
+      <li>Edwin Brady, <i>Type-Driven Development with Idris</i>, Manning, 2017. Reference textbook.</li>
+      <li>Yaron Minsky, &quot;Formal methods and the future of programming,&quot; Jane Street blog, 7 June 2026. <a href="/wiki/sources/minsky-formal-methods-future/">Wiki summary</a>. Named expert.</li>
+    </ul>
+
+    <h2>Glossary</h2>
+    <dl>
+      <dt>Ambient authority</dt>
+      <dd>Permission a program inherits automatically, such as user privileges, rather than holding explicitly.</dd>
+      <dt>Capability</dt>
+      <dd>An unforgeable token that both names a resource and grants permission to use it.</dd>
+      <dt>Content-addressed store</dt>
+      <dd>Storage that identifies each value by a cryptographic hash of its contents.</dd>
+      <dt>Corecursion</dt>
+      <dd>Defining an infinite process step by step, guaranteeing it keeps producing output.</dd>
+      <dt>Dependent type</dt>
+      <dd>A type that depends on a value, such as a list&#x27;s exact length.</dd>
+      <dt>Effect system</dt>
+      <dd>Type rules that track side effects like console output, storage, or network access.</dd>
+      <dt>Erasure</dt>
+      <dd>Removing compile-time proof or type data so it takes no space at run time.</dd>
+      <dt>Graded type</dt>
+      <dd>A type tagged with a usage quantity, such as zero, one, or at most <i>k</i>.</dd>
+      <dt>Intermediate representation (IR)</dt>
+      <dd>An internal code format used by compilers for checking, optimizing, and lowering programs.</dd>
+      <dt>Microkernel</dt>
+      <dd>A minimal kernel handling only core isolation and messaging, leaving drivers in user space.</dd>
+      <dt>MLIR</dt>
+      <dd>A compiler framework for building reusable intermediate representations with static type attributes.</dd>
+      <dt>Protection domain</dt>
+      <dd>An isolated address space and execution unit in seL4 Microkit.</dd>
+      <dt>Quantitative Type Theory (QTT)</dt>
+      <dd>A dependent type theory that tracks how many times each variable is used.</dd>
+      <dt>Secure compilation</dt>
+      <dd>Compilation that preserves source-level safety even when linked against hostile target code.</dd>
+      <dt>Single-level store</dt>
+      <dd>A design that unifies memory and persistent storage under one addressing model.</dd>
+      <dt>SSA value</dt>
+      <dd>A compiler variable assigned once, representing a computed runtime value.</dd>
+      <dt>Total function</dt>
+      <dd>A function guaranteed to finish and return a result for every valid input.</dd>
+      <dt>Verified compilation</dt>
+      <dd>Compilation backed by a mathematical proof that output matches the source&#x27;s meaning.</dd>
+    </dl>
+  </article>
+</div>
+</body>
+</html>
